@@ -33,7 +33,7 @@ jobs:
         run: |
           chmod +x gradlew
           set -o pipefail
-          bauen() { ( ./gradlew --stacktrace setupCIWorkspace && ./gradlew --stacktrace assemble ) 2>&1 | tee build.log; }
+          bauen() { ( ./gradlew --stacktrace setupCIWorkspace && ./gradlew --stacktrace assemble ) 2>&1 | tee "$RUNNER_TEMP/build.log"; }
           # Manche Paket-Server sind gelegentlich kurz weg: bis zu dreimal versuchen
           bauen || { sleep 60; bauen; } || { sleep 120; bauen; }
 
@@ -42,9 +42,9 @@ jobs:
         shell: bash
         run: |
           # Fehlerzeilen als Annotation ausgeben, damit sie ohne Anmeldung lesbar sind
-          grep -n -i -E "error|failed|could not|exception|what went wrong" build.log | head -60 > errs.txt || true
-          tail -40 build.log > tail.txt
-          for f in errs.txt tail.txt; do
+          grep -n -i -E "error|failed|could not|exception|what went wrong" "$RUNNER_TEMP/build.log" | head -60 > "$RUNNER_TEMP/errs.txt" || true
+          tail -40 "$RUNNER_TEMP/build.log" > "$RUNNER_TEMP/tail.txt"
+          for f in "$RUNNER_TEMP/errs.txt" "$RUNNER_TEMP/tail.txt"; do
             body=$(sed -e 's/%/%25/g' "$f" | awk '{printf "%s%%0A", $0}' | cut -c1-60000)
             echo "::error title=$f::$body"
           done

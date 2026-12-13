@@ -33,6 +33,7 @@ public class HEConfig {
         public static final int maxInflowMilliBucketPerTick = 8000; // in mB
         public static final int minWaterLimitY = 5; // in blocks
         public static final boolean allowBucketFilling = true;
+        public static final boolean visibleOverflow = true;
         public static final int blockIdOffset = 17000;
         public static final float efficiencyLossPerTier = 0.03f;
         public static final float pressureIncreasePerTier = 6.0f;
@@ -67,6 +68,7 @@ public class HEConfig {
     public static int maxInflowMilliBucketPerTick = Defaults.maxInflowMilliBucketPerTick;
     public static int minWaterLimitY = Defaults.minWaterLimitY;
     public static boolean allowBucketFilling = Defaults.allowBucketFilling;
+    public static boolean visibleOverflow = Defaults.visibleOverflow;
     public static int blockIdOffset = Defaults.blockIdOffset;
     public static float efficiencyLossPerTier = Defaults.efficiencyLossPerTier;
     public static float pressureIncreasePerTier = Defaults.pressureIncreasePerTier;
@@ -228,6 +230,14 @@ public class HEConfig {
                 Defaults.allowBucketFilling,
                 "[SERVER + CLIENT] Allow players to fill buckets from the water of a dam.");
         allowBucketFilling = allowBucketFillingProperty.getBoolean();
+
+        Property visibleOverflowProperty = configuration.get(
+                Categories.general,
+                "visibleOverflow",
+                Defaults.visibleOverflow,
+                "[SERVER] While a full dam overflows (surplus inflow or rain), place a water source in front of the"
+                        + " top edge of the dam front, so the overflow is visible as a waterfall.");
+        visibleOverflow = visibleOverflowProperty.getBoolean();
 
         Property blockIdOffsetProperty = configuration.get(
                 Categories.general,

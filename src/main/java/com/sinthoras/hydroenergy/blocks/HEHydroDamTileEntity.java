@@ -6,14 +6,18 @@ import static gregtech.api.util.GTUtility.filterValidMTEs;
 
 import java.util.List;
 
+import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.StatCollector;
+import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
@@ -62,6 +66,7 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
     private static final int concreteBlockMeta = 8;
     private int waterId = -1;
     private long euStored = 0;
+    private boolean spillwayPlaced = false;
     private long euCapacity = 0;
     private long euCapacityGui = 0;
     private int euPerTickIn = 0;
@@ -206,11 +211,79 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
             euPerTickIn += addedEu;
         }
 
+        // Overflow (spillway): a full reservoir passes surplus plain Water on to locked output hatches
+        boolean overflowing = false;
+        if (euCapacity > 0 && euStored >= euCapacity) {
+            int overflowBudget = HEConfig.maxInflowMilliBucketPerTick;
+            boolean surplusWater = false;
+            for (FluidStack fluidStack : getStoredFluids()) {
+                if (fluidStack == null || fluidStack.getFluid() != FluidRegistry.WATER || fluidStack.amount <= 0) {
+                    continue;
+                }
+                surplusWater = true;
+                if (overflowBudget <= 0) continue;
+                final int offered = Math.min(fluidStack.amount, overflowBudget);
+                final int passed = distributeOverflow(offered);
+                fluidStack.amount -= passed;
+                overflowBudget -= passed;
+            }
+            overflowing = surplusWater || getBaseMetaTileEntity().getWorld().isRaining();
+        }
+        if (getBaseMetaTileEntity().getTimer() % 20 == 0) {
+            updateVisibleOverflow(overflowing && HEConfig.visibleOverflow);
+        }
+
         euPerTickInAverage.addValue(euPerTickIn);
         euPerTickOutAverage.addValue(euPerTickOut);
 
         HEServer.instance.setWaterLevel(waterId, euStored);
         return true;
+    }
+
+    // Puts plain Water into output hatches that are locked to Water or locked while empty. Returns the amount placed.
+    private int distributeOverflow(int amount) {
+        int remaining = amount;
+        for (MTEHatchOutput hatch : filterValidMTEs(mOutputHatches)) {
+            if (remaining <= 0) break;
+            if (!hatch.isFluidLocked()) continue;
+            final Fluid lockedFluid = hatch.getLockedFluid();
+            if (lockedFluid != null && lockedFluid != FluidRegistry.WATER) continue;
+            FluidStack currentFluid = hatch.getFillableStack();
+            if (currentFluid == null || currentFluid.getFluid() == null) {
+                currentFluid = new FluidStack(FluidRegistry.WATER, 0);
+            }
+            if (currentFluid.getFluid() != FluidRegistry.WATER) continue;
+            final int placed = Math.min(hatch.getCapacity() - currentFluid.amount, remaining);
+            if (placed <= 0) continue;
+            currentFluid.amount += placed;
+            hatch.setFillableStack(currentFluid);
+            remaining -= placed;
+        }
+        return amount - remaining;
+    }
+
+    // Visible spillway: a water source in front of the top edge of the dam front while the reservoir overflows
+    private void updateVisibleOverflow(boolean active) {
+        final IGregTechTileEntity base = getBaseMetaTileEntity();
+        final World world = base.getWorld();
+        if (world == null || world.isRemote) return;
+        final ForgeDirection front = getExtendedFacing().getDirection();
+        final int x = base.getXCoord() + front.offsetX;
+        final int y = base.getYCoord() + 3;
+        final int z = base.getZCoord() + front.offsetZ;
+        if (!world.blockExists(x, y, z)) return;
+        final Block block = world.getBlock(x, y, z);
+        if (active) {
+            if (block.isAir(world, x, y, z)) {
+                world.setBlock(x, y, z, Blocks.water, 0, 3);
+                spillwayPlaced = true;
+            }
+        } else if (spillwayPlaced) {
+            if (block == Blocks.water || block == Blocks.flowing_water) {
+                world.setBlockToAir(x, y, z);
+            }
+            spillwayPlaced = false;
+        }
     }
 
     private int distributeFluid(FluidStack fluidStack) {
@@ -219,8 +292,8 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
             if (!hatch.outputsLiquids()) {
                 continue;
             }
-            if (hatch.isFluidLocked() && hatch.getLockedFluid() != null
-                    && !hatch.getLockedFluid().equals(fluidStack.getFluid())) {
+            if (hatch.isFluidLocked() && !fluidStack.getFluid().equals(hatch.getLockedFluid())) {
+                // Locked hatches are reserved: either for the locked fluid or as overflow (spillway) hatches
                 continue;
             }
 
@@ -331,6 +404,7 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
         compound.setInteger(HETags.waterId, waterId);
         compound.setLong(HETags.waterStored, euStored);
         compound.setLong(HETags.waterCapacity, euCapacity);
+        compound.setBoolean("heSpillway", spillwayPlaced);
     }
 
     @Override
@@ -339,6 +413,7 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
         waterId = compound.getInteger(HETags.waterId);
         euStored = compound.getLong(HETags.waterStored);
         euCapacity = compound.getLong(HETags.waterCapacity);
+        spillwayPlaced = compound.getBoolean("heSpillway");
     }
 
     @Override

@@ -290,7 +290,7 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
             z = base.getZCoord() + front.offsetZ;
         }
 
-        // Remove a source placed somewhere else before (spillway moved)
+        // Remove a source placed before if the overflow stopped or the spillway moved
         if (spillwayPlaced && (!active || x != spillwayPlacedX || y != spillwayPlacedY || z != spillwayPlacedZ)) {
             if (world.blockExists(spillwayPlacedX, spillwayPlacedY, spillwayPlacedZ)) {
                 final Block placed = world.getBlock(spillwayPlacedX, spillwayPlacedY, spillwayPlacedZ);
@@ -315,6 +315,159 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
             // The spillway has been closed in the meantime
             dam.clearSpillway();
         }
+    }
+
+    private int distributeFluid(FluidStack fluidStack) {
+        final int availableFluid = fluidStack.amount;
+        for (MTEHatchOutput hatch : filterValidMTEs(mOutputHatches)) {
+            if (!hatch.outputsLiquids()) {
+                continue;
+            }
+            if (hatch.isFluidLocked() && !fluidStack.getFluid().equals(hatch.getLockedFluid())) {
+                // Locked hatches are reserved: either for the locked fluid or as overflow (spillway) hatches
+                continue;
+            }
+
+            FluidStack currentFluid = hatch.getFillableStack();
+            if (currentFluid == null || currentFluid.getFluid().getID() <= 0) {
+                currentFluid = new FluidStack(HE.pressurizedWater, 0);
+            }
+            if (currentFluid.getFluid().getID() == HE.pressurizedWater.getID()) {
+                final int availableSpace = hatch.getCapacity() - currentFluid.amount;
+                final int placedFluid = Math.min(availableSpace, fluidStack.amount);
+                fluidStack.amount -= placedFluid;
+                currentFluid.amount += placedFluid;
+                hatch.setFillableStack(currentFluid);
+            }
+        }
+        return availableFluid - fluidStack.amount;
+    }
+
+    @Override
+    public void onScrewdriverRightClick(ForgeDirection side, EntityPlayer player, float blockX, float blockY,
+            float blockZ, ItemStack tool) {
+        if (waterId < 0 || waterId >= HEConfig.maxDams) {
+            HE.error(HE.ERROR_serverIdsOutOfBounds);
+            return;
+        }
+        if (!player.isSneaking()) {
+            if (getBaseMetaTileEntity().isServerSide()) {
+                FMLNetworkHandler.openGui(
+                        player,
+                        HETags.MODID,
+                        HEGuiHandler.HydroDamConfigurationGuiId,
+                        getBaseMetaTileEntity().getWorld(),
+                        getBaseMetaTileEntity().getXCoord(),
+                        getBaseMetaTileEntity().getYCoord(),
+                        getBaseMetaTileEntity().getZCoord());
+            }
+        }
+    }
+
+    @SideOnly(Side.CLIENT)
+    public void registerIcons(IIconRegister blockIconRegister) {
+        Screen = Textures.BlockIcons.custom("iconsets/he_dam");
+        super.registerIcons(blockIconRegister);
+    }
+
+    @Override
+    public ITexture[] getTexture(IGregTechTileEntity baseMetaTileEntity, ForgeDirection side, ForgeDirection facing,
+            int colorIndex, boolean isActive, boolean hasRedstoneSignal) {
+        if (side == facing) {
+            return new ITexture[] { Textures.BlockIcons.getCasingTextureForId(steelTextureIndex),
+                    new TTRenderedExtendedFacingTexture(Screen) };
+        } else {
+            return new ITexture[] { Textures.BlockIcons.getCasingTextureForId(steelTextureIndex) };
+        }
+    }
+
+    @Override
+    public boolean doRandomMaintenanceDamage() {
+        // Disable maintenance events
+        return true;
+    }
+
+    @Override
+    public void onFirstTick_EM(IGregTechTileEntity baseMetaTileEntity) {
+        if (waterId == -1 && getBaseMetaTileEntity().isServerSide()) {
+            ForgeDirection direction = getExtendedFacing().getDirection();
+            final int offsetX;
+            final int offsetY = 1;
+            final int offsetZ;
+            if (direction == ForgeDirection.WEST) {
+                offsetX = 2;
+                offsetZ = 0;
+            } else if (direction == ForgeDirection.NORTH) {
+                offsetX = 0;
+                offsetZ = 2;
+            } else if (direction == ForgeDirection.EAST) {
+                offsetX = -2;
+                offsetZ = 0;
+            } else {
+                offsetX = 0;
+                offsetZ = -2;
+            }
+            waterId = HEServer.instance.onPlacecontroller(
+                    getBaseMetaTileEntity().getOwnerName(),
+                    getBaseMetaTileEntity().getWorld().provider.dimensionId,
+                    getBaseMetaTileEntity().getXCoord(),
+                    getBaseMetaTileEntity().getYCoord(),
+                    getBaseMetaTileEntity().getZCoord(),
+                    getBaseMetaTileEntity().getXCoord() + offsetX,
+                    getBaseMetaTileEntity().getYCoord() + offsetY,
+                    getBaseMetaTileEntity().getZCoord() + offsetZ);
+            markDirty();
+        }
+        super.onFirstTick_EM(baseMetaTileEntity);
+    }
+
+    @Override
+    public void onRemoval() {
+        if (getBaseMetaTileEntity().isServerSide()) {
+            HEServer.instance.onBreakController(waterId);
+        }
+        super.onRemoval();
+    }
+
+    @Override
+    public void saveNBTData(NBTTagCompound compound) {
+        super.saveNBTData(compound);
+        compound.setInteger(HETags.waterId, waterId);
+        compound.setLong(HETags.waterStored, euStored);
+        compound.setLong(HETags.waterCapacity, euCapacity);
+        compound.setBoolean("heSpillway", spillwayPlaced);
+        compound.setInteger("heSpillwayX", spillwayPlacedX);
+        compound.setInteger("heSpillwayY", spillwayPlacedY);
+        compound.setInteger("heSpillwayZ", spillwayPlacedZ);
+    }
+
+    @Override
+    public void loadNBTData(NBTTagCompound compound) {
+        super.loadNBTData(compound);
+        waterId = compound.getInteger(HETags.waterId);
+        euStored = compound.getLong(HETags.waterStored);
+        euCapacity = compound.getLong(HETags.waterCapacity);
+        spillwayPlaced = compound.getBoolean("heSpillway");
+        spillwayPlacedX = compound.getInteger("heSpillwayX");
+        spillwayPlacedY = compound.getInteger("heSpillwayY");
+        spillwayPlacedZ = compound.getInteger("heSpillwayZ");
+    }
+
+    @Override
+    protected MultiblockTooltipBuilder createTooltip() {
+        final MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
+        tt.addMachineType("Hydro Dam");
+        tt.addInfo("Input is pressurized water from Hydro Pumps");
+        tt.addInfo("Output is pressurized water for Hydro Turbines");
+        tt.addInfo("Requires an Input and Output Hatch on the front!");
+        tt.beginStructureBlock(5, 5, 5, true);
+        tt.addController("Front Center");
+        tt.addInputHatch("Any Casing", 1);
+        tt.addOutputHatch("Any Casing", 1);
+        tt.addStructureInfo("Fill the rest with Light Concrete");
+        tt.addStructureInfo("No Maintenance Hatch required!");
+        tt.toolTipFinisher();
+        return tt;
     }
 
     /**

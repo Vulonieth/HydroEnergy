@@ -186,6 +186,12 @@ class HEQueueChunk {
                     add(entry.blockX, entry.blockY + 1, entry.blockZ, entry.waterBlock);
                     add(entry.blockX, entry.blockY, entry.blockZ + 1, entry.waterBlock);
                 }
+                if (chunk.getBlock(entry.blockX & 15, entry.blockY, entry.blockZ & 15) == entry.waterBlock) {
+                    checkForLeak(waterId, entry.blockX - 1, entry.blockY, entry.blockZ, entry.waterBlock);
+                    checkForLeak(waterId, entry.blockX + 1, entry.blockY, entry.blockZ, entry.waterBlock);
+                    checkForLeak(waterId, entry.blockX, entry.blockY, entry.blockZ - 1, entry.waterBlock);
+                    checkForLeak(waterId, entry.blockX, entry.blockY, entry.blockZ + 1, entry.waterBlock);
+                }
             }
         }
         boolean changedChunk = subChunksHaveChanges > 0;
@@ -204,6 +210,24 @@ class HEQueueChunk {
             }
         }
         return changedChunk;
+    }
+
+    // A reservoir block next to an open block outside of the limits: the water could flow out there (spillway)
+    private void checkForLeak(int waterId, int blockX, int blockY, int blockZ, HEWater waterBlock) {
+        if (!HEServer.instance.isBlockOutOfBounds(waterId, blockX, blockY, blockZ)) {
+            return;
+        }
+        final World world = chunk.worldObj;
+        if (!world.blockExists(blockX, blockY, blockZ)) {
+            return;
+        }
+        final Block outside = world.getBlock(blockX, blockY, blockZ);
+        if (outside instanceof HEWater) {
+            return;
+        }
+        if (waterBlock.canFlowInto(world, blockX, blockY, blockZ)) {
+            HEServer.instance.onLeakFound(waterId, blockX, blockY, blockZ);
+        }
     }
 
     public void add(int blockX, int blockY, int blockZ, HEWater waterBlock) {

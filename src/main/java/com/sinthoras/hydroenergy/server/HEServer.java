@@ -299,6 +299,14 @@ public class HEServer extends WorldSavedData {
         return null;
     }
 
+    public void onLeakFound(int waterId, int outsideX, int outsideY, int outsideZ) {
+        dams[waterId].onLeakFound(outsideX, outsideY, outsideZ);
+    }
+
+    public HEDam getDam(int waterId) {
+        return dams[waterId];
+    }
+
     public boolean isValidPlacedDam(int waterId) {
         return waterId >= 0 && waterId < HEConfig.maxDams && dams[waterId].isPlaced();
     }

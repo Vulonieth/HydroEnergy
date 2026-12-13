@@ -38,6 +38,7 @@ import com.sinthoras.hydroenergy.HETags;
 import com.sinthoras.hydroenergy.HEUtil;
 import com.sinthoras.hydroenergy.client.gui.HEGuiHandler;
 import com.sinthoras.hydroenergy.config.HEConfig;
+import com.sinthoras.hydroenergy.server.HEDam;
 import com.sinthoras.hydroenergy.server.HEServer;
 
 import cpw.mods.fml.common.network.internal.FMLNetworkHandler;
@@ -67,6 +68,7 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
     private int waterId = -1;
     private long euStored = 0;
     private boolean spillwayPlaced = false;
+    private int spillwayPlacedX, spillwayPlacedY, spillwayPlacedZ;
     private long euCapacity = 0;
     private long euCapacityGui = 0;
     private int euPerTickIn = 0;
@@ -211,7 +213,10 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
             euPerTickIn += addedEu;
         }
 
-        // Overflow (spillway): a full reservoir passes surplus plain Water on to locked output hatches
+        // Overflow: a full reservoir lets surplus water go. With a spillway (an opening in the reservoir
+        // boundary) the surplus leaves there as real water, like a river flowing through the lake. Without one,
+        // surplus plain Water goes to locked output hatches.
+        final HEDam dam = HEServer.instance.getDam(waterId);
         boolean overflowing = false;
         if (euCapacity > 0 && euStored >= euCapacity) {
             int overflowBudget = HEConfig.maxInflowMilliBucketPerTick;
@@ -223,14 +228,18 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
                 surplusWater = true;
                 if (overflowBudget <= 0) continue;
                 final int offered = Math.min(fluidStack.amount, overflowBudget);
-                final int passed = distributeOverflow(offered);
+                int passed = distributeOverflow(offered);
+                if (dam.hasSpillway()) {
+                    // Whatever the hatches do not take flows over the spillway
+                    passed = offered;
+                }
                 fluidStack.amount -= passed;
                 overflowBudget -= passed;
             }
             overflowing = surplusWater || getBaseMetaTileEntity().getWorld().isRaining();
         }
         if (getBaseMetaTileEntity().getTimer() % 20 == 0) {
-            updateVisibleOverflow(overflowing && HEConfig.visibleOverflow);
+            updateVisibleOverflow(dam, overflowing && HEConfig.visibleOverflow);
         }
 
         euPerTickInAverage.addValue(euPerTickIn);
@@ -262,175 +271,50 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
         return amount - remaining;
     }
 
-    // Visible spillway: a water source in front of the top edge of the dam front while the reservoir overflows
-    private void updateVisibleOverflow(boolean active) {
+    // Visible overflow: a water source at the spillway (or, without one, in front of the top edge of the dam front)
+    // while the reservoir overflows. It is removed again when the overflow stops.
+    private void updateVisibleOverflow(HEDam dam, boolean active) {
         final IGregTechTileEntity base = getBaseMetaTileEntity();
         final World world = base.getWorld();
         if (world == null || world.isRemote) return;
-        final ForgeDirection front = getExtendedFacing().getDirection();
-        final int x = base.getXCoord() + front.offsetX;
-        final int y = base.getYCoord() + 3;
-        final int z = base.getZCoord() + front.offsetZ;
-        if (!world.blockExists(x, y, z)) return;
-        final Block block = world.getBlock(x, y, z);
-        if (active) {
-            if (block.isAir(world, x, y, z)) {
-                world.setBlock(x, y, z, Blocks.water, 0, 3);
-                spillwayPlaced = true;
-            }
-        } else if (spillwayPlaced) {
-            if (block == Blocks.water || block == Blocks.flowing_water) {
-                world.setBlockToAir(x, y, z);
+
+        final int x, y, z;
+        if (dam.hasSpillway()) {
+            x = dam.getSpillwayX();
+            y = dam.getSpillwayY();
+            z = dam.getSpillwayZ();
+        } else {
+            final ForgeDirection front = getExtendedFacing().getDirection();
+            x = base.getXCoord() + front.offsetX;
+            y = base.getYCoord() + 3;
+            z = base.getZCoord() + front.offsetZ;
+        }
+
+        // Remove a source placed somewhere else before (spillway moved)
+        if (spillwayPlaced && (!active || x != spillwayPlacedX || y != spillwayPlacedY || z != spillwayPlacedZ)) {
+            if (world.blockExists(spillwayPlacedX, spillwayPlacedY, spillwayPlacedZ)) {
+                final Block placed = world.getBlock(spillwayPlacedX, spillwayPlacedY, spillwayPlacedZ);
+                if (placed == Blocks.water || placed == Blocks.flowing_water) {
+                    world.setBlockToAir(spillwayPlacedX, spillwayPlacedY, spillwayPlacedZ);
+                }
             }
             spillwayPlaced = false;
         }
-    }
+        if (!active || !world.blockExists(x, y, z)) return;
 
-    private int distributeFluid(FluidStack fluidStack) {
-        final int availableFluid = fluidStack.amount;
-        for (MTEHatchOutput hatch : filterValidMTEs(mOutputHatches)) {
-            if (!hatch.outputsLiquids()) {
-                continue;
+        final Block block = world.getBlock(x, y, z);
+        if (block == Blocks.water || block == Blocks.flowing_water || block.isAir(world, x, y, z)) {
+            if (block != Blocks.water || world.getBlockMetadata(x, y, z) != 0) {
+                world.setBlock(x, y, z, Blocks.water, 0, 3);
             }
-            if (hatch.isFluidLocked() && !fluidStack.getFluid().equals(hatch.getLockedFluid())) {
-                // Locked hatches are reserved: either for the locked fluid or as overflow (spillway) hatches
-                continue;
-            }
-
-            FluidStack currentFluid = hatch.getFillableStack();
-            if (currentFluid == null || currentFluid.getFluid().getID() <= 0) {
-                currentFluid = new FluidStack(HE.pressurizedWater, 0);
-            }
-            if (currentFluid.getFluid().getID() == HE.pressurizedWater.getID()) {
-                final int availableSpace = hatch.getCapacity() - currentFluid.amount;
-                final int placedFluid = Math.min(availableSpace, fluidStack.amount);
-                fluidStack.amount -= placedFluid;
-                currentFluid.amount += placedFluid;
-                hatch.setFillableStack(currentFluid);
-            }
+            spillwayPlaced = true;
+            spillwayPlacedX = x;
+            spillwayPlacedY = y;
+            spillwayPlacedZ = z;
+        } else if (dam.hasSpillway()) {
+            // The spillway has been closed in the meantime
+            dam.clearSpillway();
         }
-        return availableFluid - fluidStack.amount;
-    }
-
-    @Override
-    public void onScrewdriverRightClick(ForgeDirection side, EntityPlayer player, float blockX, float blockY,
-            float blockZ, ItemStack tool) {
-        if (waterId < 0 || waterId >= HEConfig.maxDams) {
-            HE.error(HE.ERROR_serverIdsOutOfBounds);
-            return;
-        }
-        if (!player.isSneaking()) {
-            if (getBaseMetaTileEntity().isServerSide()) {
-                FMLNetworkHandler.openGui(
-                        player,
-                        HETags.MODID,
-                        HEGuiHandler.HydroDamConfigurationGuiId,
-                        getBaseMetaTileEntity().getWorld(),
-                        getBaseMetaTileEntity().getXCoord(),
-                        getBaseMetaTileEntity().getYCoord(),
-                        getBaseMetaTileEntity().getZCoord());
-            }
-        }
-    }
-
-    @SideOnly(Side.CLIENT)
-    public void registerIcons(IIconRegister blockIconRegister) {
-        Screen = Textures.BlockIcons.custom("iconsets/he_dam");
-        super.registerIcons(blockIconRegister);
-    }
-
-    @Override
-    public ITexture[] getTexture(IGregTechTileEntity baseMetaTileEntity, ForgeDirection side, ForgeDirection facing,
-            int colorIndex, boolean isActive, boolean hasRedstoneSignal) {
-        if (side == facing) {
-            return new ITexture[] { Textures.BlockIcons.getCasingTextureForId(steelTextureIndex),
-                    new TTRenderedExtendedFacingTexture(Screen) };
-        } else {
-            return new ITexture[] { Textures.BlockIcons.getCasingTextureForId(steelTextureIndex) };
-        }
-    }
-
-    @Override
-    public boolean doRandomMaintenanceDamage() {
-        // Disable maintenance events
-        return true;
-    }
-
-    @Override
-    public void onFirstTick_EM(IGregTechTileEntity baseMetaTileEntity) {
-        if (waterId == -1 && getBaseMetaTileEntity().isServerSide()) {
-            ForgeDirection direction = getExtendedFacing().getDirection();
-            final int offsetX;
-            final int offsetY = 1;
-            final int offsetZ;
-            if (direction == ForgeDirection.WEST) {
-                offsetX = 2;
-                offsetZ = 0;
-            } else if (direction == ForgeDirection.NORTH) {
-                offsetX = 0;
-                offsetZ = 2;
-            } else if (direction == ForgeDirection.EAST) {
-                offsetX = -2;
-                offsetZ = 0;
-            } else {
-                offsetX = 0;
-                offsetZ = -2;
-            }
-            waterId = HEServer.instance.onPlacecontroller(
-                    getBaseMetaTileEntity().getOwnerName(),
-                    getBaseMetaTileEntity().getWorld().provider.dimensionId,
-                    getBaseMetaTileEntity().getXCoord(),
-                    getBaseMetaTileEntity().getYCoord(),
-                    getBaseMetaTileEntity().getZCoord(),
-                    getBaseMetaTileEntity().getXCoord() + offsetX,
-                    getBaseMetaTileEntity().getYCoord() + offsetY,
-                    getBaseMetaTileEntity().getZCoord() + offsetZ);
-            markDirty();
-        }
-        super.onFirstTick_EM(baseMetaTileEntity);
-    }
-
-    @Override
-    public void onRemoval() {
-        if (getBaseMetaTileEntity().isServerSide()) {
-            HEServer.instance.onBreakController(waterId);
-        }
-        super.onRemoval();
-    }
-
-    @Override
-    public void saveNBTData(NBTTagCompound compound) {
-        super.saveNBTData(compound);
-        compound.setInteger(HETags.waterId, waterId);
-        compound.setLong(HETags.waterStored, euStored);
-        compound.setLong(HETags.waterCapacity, euCapacity);
-        compound.setBoolean("heSpillway", spillwayPlaced);
-    }
-
-    @Override
-    public void loadNBTData(NBTTagCompound compound) {
-        super.loadNBTData(compound);
-        waterId = compound.getInteger(HETags.waterId);
-        euStored = compound.getLong(HETags.waterStored);
-        euCapacity = compound.getLong(HETags.waterCapacity);
-        spillwayPlaced = compound.getBoolean("heSpillway");
-    }
-
-    @Override
-    protected MultiblockTooltipBuilder createTooltip() {
-        final MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
-        tt.addMachineType("Hydro Dam");
-        tt.addInfo("Input is pressurized water from Hydro Pumps");
-        tt.addInfo("Output is pressurized water for Hydro Turbines");
-        tt.addInfo("Requires an Input and Output Hatch on the front!");
-        tt.beginStructureBlock(5, 5, 5, true);
-        tt.addController("Front Center");
-        tt.addInputHatch("Any Casing", 1);
-        tt.addOutputHatch("Any Casing", 1);
-        tt.addStructureInfo("Fill the rest with Light Concrete");
-        tt.addStructureInfo("No Maintenance Hatch required!");
-        tt.toolTipFinisher();
-        return tt;
     }
 
     /**

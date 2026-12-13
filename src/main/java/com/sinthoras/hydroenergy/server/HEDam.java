@@ -31,6 +31,11 @@ public class HEDam {
     private int waterBlockY;
     private int waterBlockZ;
     private String ownerName = "";
+    // Spillway: lowest point where the reservoir can flow out of its limits (outside block position)
+    private boolean hasSpillway = false;
+    private int spillwayX;
+    private int spillwayY;
+    private int spillwayZ;
 
     private final int waterId;
     private final long[] euCapacityUpToY = new long[256];
@@ -59,6 +64,10 @@ public class HEDam {
         waterBlockY = compound.getInteger(HETags.waterBlockY);
         waterBlockZ = compound.getInteger(HETags.waterBlockZ);
         ownerName = compound.getString(HETags.ownerName);
+        hasSpillway = compound.getBoolean("heHasSpillway");
+        spillwayX = compound.getInteger("heSpillwayX");
+        spillwayY = compound.getInteger("heSpillwayY");
+        spillwayZ = compound.getInteger("heSpillwayZ");
 
         if (!isPlaced || drainState) {
             mode = HE.DamMode.DRAIN;
@@ -86,6 +95,10 @@ public class HEDam {
         compound.setInteger(HETags.waterBlockY, waterBlockY);
         compound.setInteger(HETags.waterBlockZ, waterBlockZ);
         compound.setString(HETags.ownerName, ownerName);
+        compound.setBoolean("heHasSpillway", hasSpillway);
+        compound.setInteger("heSpillwayX", spillwayX);
+        compound.setInteger("heSpillwayY", spillwayY);
+        compound.setInteger("heSpillwayZ", spillwayZ);
     }
 
     public void setMode(HE.DamMode mode) {
@@ -225,6 +238,7 @@ public class HEDam {
         limitSouth = blockZ + 20;
         limitNorth = blockZ - 20;
         waterLevel = blockY;
+        hasSpillway = false;
         blocksPerY = new int[256];
         this.blockX = blockX;
         this.blockY = blockY;
@@ -314,6 +328,7 @@ public class HEDam {
             this.limitEast = limitEast;
             this.limitUp = limitUp;
             this.limitSouth = limitSouth;
+            hasSpillway = false;
             sendConfigUpdate();
             HEBlockQueue.enqueueBlock(
                     MinecraftServer.getServer().worldServerForDimension(dimensionId).provider.worldObj,
@@ -338,15 +353,66 @@ public class HEDam {
         return "HEController @(" + blockX + ", " + blockY + ", " + blockZ + ")";
     }
 
+    // Highest layer that can hold water: below the spillway if there is one
+    private int getTopStorageY() {
+        final int top = HE.numChunksY * HE.chunkHeight - 1;
+        return hasSpillway ? Math.min(spillwayY - 1, top) : top;
+    }
+
     public long getEuCapacity() {
         long euCapacity = 0;
+        final int topY = getTopStorageY();
         for (int blockY = this.blockY; blockY < HE.numChunksY * HE.chunkHeight; blockY++) {
-            euCapacity += blocksPerY[blockY] * HE.bucketToMilliBucket
-                    * HEConfig.euPerMilliBucket
-                    * (blockY - this.blockY + 1);
+            if (blockY <= topY) {
+                euCapacity += blocksPerY[blockY] * HE.bucketToMilliBucket
+                        * HEConfig.euPerMilliBucket
+                        * (blockY - this.blockY + 1);
+            }
             euCapacityUpToY[blockY] = euCapacity;
         }
         return euCapacity;
+    }
+
+    public void onLeakFound(int outsideX, int outsideY, int outsideZ) {
+        if (!hasSpillway || outsideY < spillwayY) {
+            hasSpillway = true;
+            spillwayX = outsideX;
+            spillwayY = outsideY;
+            spillwayZ = outsideZ;
+            HEServer.instance.markDirty();
+        }
+    }
+
+    // The spillway was closed: forget it and look for the next one with a full flood fill pass
+    public void clearSpillway() {
+        if (hasSpillway) {
+            hasSpillway = false;
+            HEServer.instance.markDirty();
+            if (canSpread()) {
+                HEBlockQueue.enqueueBlock(
+                        MinecraftServer.getServer().worldServerForDimension(dimensionId).provider.worldObj,
+                        waterBlockX,
+                        waterBlockY,
+                        waterBlockZ,
+                        waterId);
+            }
+        }
+    }
+
+    public boolean hasSpillway() {
+        return hasSpillway;
+    }
+
+    public int getSpillwayX() {
+        return spillwayX;
+    }
+
+    public int getSpillwayY() {
+        return spillwayY;
+    }
+
+    public int getSpillwayZ() {
+        return spillwayZ;
     }
 
     // This method must be called after getEuCapacity (cause euCapacityUpToY[])
@@ -356,7 +422,8 @@ public class HEDam {
 
     // This method must be called after getEuCapacity (cause euCapacityUpToY[])
     public void setWaterLevel(long euStored) {
-        for (int blockY = this.blockY; blockY < HE.numChunksY * HE.chunkHeight; blockY++) {
+        final int topY = getTopStorageY();
+        for (int blockY = this.blockY; blockY <= topY; blockY++) {
             if (euStored < euCapacityUpToY[blockY]) {
                 float energyCapacityAtY = blocksPerY[blockY] * HE.bucketToMilliBucket
                         * HEConfig.euPerMilliBucket
@@ -366,10 +433,17 @@ public class HEDam {
                 return;
             }
         }
+        // Full: the surface stands at the top of the highest layer that can hold water
+        for (int blockY = topY; blockY >= this.blockY; blockY--) {
+            if (blocksPerY[blockY] > 0) {
+                setWaterLevel(blockY + 1.0f);
+                return;
+            }
+        }
     }
 
     public int getRainedOnBlocks() {
-        for (int blockY = 255; blockY >= 0; blockY--) {
+        for (int blockY = getTopStorageY(); blockY >= 0; blockY--) {
             if (blocksPerY[blockY] > 0) {
                 return blocksPerY[blockY];
             }

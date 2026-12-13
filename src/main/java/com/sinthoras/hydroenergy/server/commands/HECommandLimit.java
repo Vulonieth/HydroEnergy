@@ -12,6 +12,7 @@ import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.MathHelper;
 
 import com.sinthoras.hydroenergy.HE;
+import com.sinthoras.hydroenergy.server.HEDam;
 import com.sinthoras.hydroenergy.server.HEServer;
 
 /**
@@ -186,5 +187,19 @@ public class HECommandLimit extends CommandBase {
                         + " (controller at Y "
                         + HEServer.instance.getControllerY(waterId)
                         + ")");
+        final HEDam dam = HEServer.instance.getDam(waterId);
+        if (dam.hasSpillway()) {
+            say(
+                    sender,
+                    "Spillway (lowest opening) at X " + dam.getSpillwayX()
+                            + " Y "
+                            + dam.getSpillwayY()
+                            + " Z "
+                            + dam.getSpillwayZ()
+                            + ": the water level can rise up to Y "
+                            + dam.getSpillwayY());
+        } else {
+            say(sender, "No spillway found: the reservoir is closed up to its upper limit.");
+        }
     }
 }

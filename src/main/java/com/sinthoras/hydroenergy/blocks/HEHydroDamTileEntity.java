@@ -358,6 +358,53 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
         return tt;
     }
 
+    /**
+     * Removes the energy equivalent of one bucket of water from the surface layer of the reservoir. Returns false if
+     * there is not enough water above the controller.
+     */
+    public boolean takeWaterForBucket() {
+        if (waterId < 0 || waterId >= HEConfig.maxDams) {
+            return false;
+        }
+        final int controllerY = getBaseMetaTileEntity().getYCoord();
+        final float waterLevel = HEServer.instance.getWaterLevel(waterId);
+        final int surfaceLayerY = (int) Math.ceil(waterLevel) - 1;
+        final int head = surfaceLayerY - controllerY + 1;
+        if (head < 1) {
+            return false;
+        }
+        final long euPerBucket = (long) (HE.bucketToMilliBucket * HEConfig.euPerMilliBucket * head);
+        if (euStored < euPerBucket) {
+            return false;
+        }
+        euStored -= euPerBucket;
+        euCapacity = HEServer.instance.getEuCapacity(waterId);
+        HEServer.instance.setWaterLevel(waterId, euStored);
+        getBaseMetaTileEntity().markDirty();
+        return true;
+    }
+
+    /** Sets the stored energy so that it matches the given water level (used by /hesetwater). */
+    public void setEuStoredForWaterLevel(float waterLevel) {
+        if (waterId < 0 || waterId >= HEConfig.maxDams) {
+            return;
+        }
+        euCapacity = HEServer.instance.getEuCapacity(waterId);
+        final int controllerY = getBaseMetaTileEntity().getYCoord();
+        if (waterLevel <= controllerY) {
+            euStored = 0;
+        } else {
+            final int layerY = HEUtil.clamp((int) Math.floor(waterLevel), controllerY, 255);
+            final long fullLayers = layerY - 1 >= controllerY ? HEServer.instance.getEuCapacityAt(waterId, layerY - 1)
+                    : 0;
+            final long layerCapacity = HEServer.instance.getEuCapacityAt(waterId, layerY) - fullLayers;
+            final float fraction = HEUtil.clamp(waterLevel - layerY, 0.0f, 1.0f);
+            euStored = HEUtil.clamp(fullLayers + (long) (layerCapacity * fraction), 0, euCapacity);
+        }
+        HEServer.instance.setWaterLevel(waterId, euStored);
+        getBaseMetaTileEntity().markDirty();
+    }
+
     public long getEuStored() {
         return euStored;
     }

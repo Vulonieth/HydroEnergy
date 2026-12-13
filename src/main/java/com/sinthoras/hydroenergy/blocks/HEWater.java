@@ -3,6 +3,7 @@ package com.sinthoras.hydroenergy.blocks;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockLiquid;
 import net.minecraft.block.material.Material;
+import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
@@ -57,7 +58,18 @@ public class HEWater extends BlockFluidBase implements IHEHasCustomMaterialCalcu
 
     @Override
     public boolean canCollideCheck(int meta, boolean fullHit) {
-        return false;
+        // Only ray traces that stop at liquids (buckets, boats, ...) may hit the reservoir.
+        // Which blocks actually hold water is decided in collisionRayTrace.
+        return fullHit;
+    }
+
+    @Override
+    public MovingObjectPosition collisionRayTrace(World world, int blockX, int blockY, int blockZ, Vec3 start,
+            Vec3 end) {
+        if (Math.floor(getWaterLevel() - HEConfig.clippingOffset) < blockY) {
+            return null;
+        }
+        return super.collisionRayTrace(world, blockX, blockY, blockZ, start, end);
     }
 
     @Override

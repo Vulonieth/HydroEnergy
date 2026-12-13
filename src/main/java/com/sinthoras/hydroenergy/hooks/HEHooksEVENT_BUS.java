@@ -11,6 +11,7 @@ import net.minecraftforge.client.event.RenderWorldEvent;
 import net.minecraftforge.event.entity.player.FillBucketEvent;
 
 import com.sinthoras.hydroenergy.HE;
+import com.sinthoras.hydroenergy.blocks.HEHydroDamTileEntity;
 import com.sinthoras.hydroenergy.blocks.HEWater;
 import com.sinthoras.hydroenergy.client.light.HELightManager;
 import com.sinthoras.hydroenergy.client.renderer.HEProgram;
@@ -55,7 +56,7 @@ public class HEHooksEVENT_BUS {
         HEProgram.setFogColor(event.red, event.green, event.blue);
     }
 
-    // Lets players fill buckets from the reservoir. The dam block itself stays, the lake is not reduced.
+    // Lets players fill buckets from the reservoir. The water block stays, the lake level drops by one bucket.
     @SubscribeEvent
     public void onEvent(FillBucketEvent event) {
         final MovingObjectPosition target = event.target;
@@ -85,6 +86,14 @@ public class HEHooksEVENT_BUS {
         if (!HEConfig.allowBucketFilling || !hasWater) {
             event.setCanceled(true);
             return;
+        }
+        if (!event.world.isRemote) {
+            // The water is taken from the reservoir: the dam loses the energy of one bucket at the surface
+            final HEHydroDamTileEntity controller = HEServer.instance.getLoadedController(waterId);
+            if (controller == null || !controller.takeWaterForBucket()) {
+                event.setCanceled(true);
+                return;
+            }
         }
         event.result = new ItemStack(Items.water_bucket);
         event.setResult(Event.Result.ALLOW);

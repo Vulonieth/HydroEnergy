@@ -5,6 +5,7 @@ import net.minecraft.command.ICommandSender;
 import net.minecraft.util.ChatComponentText;
 
 import com.sinthoras.hydroenergy.HE;
+import com.sinthoras.hydroenergy.blocks.HEHydroDamTileEntity;
 import com.sinthoras.hydroenergy.config.HEConfig;
 import com.sinthoras.hydroenergy.server.HEServer;
 
@@ -31,6 +32,11 @@ public class HECommandSetWater extends CommandBase {
                 int controllerId = Integer.parseInt(params[0]);
                 if (HEServer.instance.isValidPlacedDam(controllerId)) {
                     HEServer.instance.setWaterLevel(controllerId, waterLevel);
+                    // Keep the stored energy consistent, so a running dam does not reset the level
+                    final HEHydroDamTileEntity controller = HEServer.instance.getLoadedController(controllerId);
+                    if (controller != null) {
+                        controller.setEuStoredForWaterLevel(waterLevel);
+                    }
                     sender.addChatMessage(
                             new ChatComponentText(
                                     "Set water level of controller " + controllerId + " to " + waterLevel));

@@ -5,15 +5,20 @@ import java.util.List;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSavedData;
+import net.minecraftforge.common.DimensionManager;
 
 import com.sinthoras.hydroenergy.HE;
 import com.sinthoras.hydroenergy.HETags;
+import com.sinthoras.hydroenergy.blocks.HEHydroDamTileEntity;
 import com.sinthoras.hydroenergy.config.HEConfig;
 import com.sinthoras.hydroenergy.network.packet.HEPacketSynchronize;
 
 import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent;
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 
 public class HEServer extends WorldSavedData {
 
@@ -259,6 +264,39 @@ public class HEServer extends WorldSavedData {
 
     public int getControllerY(int waterId) {
         return dams[waterId].getBlockY();
+    }
+
+    public int getControllerX(int waterId) {
+        return dams[waterId].getBlockX();
+    }
+
+    public int getControllerZ(int waterId) {
+        return dams[waterId].getBlockZ();
+    }
+
+    /** The loaded dam controller of this water id, or null if it is not placed or its chunk is not loaded. */
+    public HEHydroDamTileEntity getLoadedController(int waterId) {
+        if (!isValidPlacedDam(waterId)) {
+            return null;
+        }
+        final World world = DimensionManager.getWorld(getDimensionId(waterId));
+        if (world == null) {
+            return null;
+        }
+        final int x = getControllerX(waterId);
+        final int y = getControllerY(waterId);
+        final int z = getControllerZ(waterId);
+        if (!world.blockExists(x, y, z)) {
+            return null;
+        }
+        final TileEntity tileEntity = world.getTileEntity(x, y, z);
+        if (tileEntity instanceof IGregTechTileEntity) {
+            final IMetaTileEntity metaTileEntity = ((IGregTechTileEntity) tileEntity).getMetaTileEntity();
+            if (metaTileEntity instanceof HEHydroDamTileEntity) {
+                return (HEHydroDamTileEntity) metaTileEntity;
+            }
+        }
+        return null;
     }
 
     public boolean isValidPlacedDam(int waterId) {

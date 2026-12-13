@@ -188,5 +188,4 @@ public class HECommandLimit extends CommandBase {
                         + ")");
         say(sender, HEServer.instance.getSpillwayDescription(waterId));
     }
-    }
 }

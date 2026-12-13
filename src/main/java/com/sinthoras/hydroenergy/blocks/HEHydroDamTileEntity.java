@@ -346,9 +346,10 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
             if (block != Blocks.flowing_water || world.getBlockMetadata(x, y, z) != meta) {
                 world.setBlock(x, y, z, Blocks.flowing_water, meta, 3);
             }
-            // Vanilla water takes the height of neighbouring water from its metadata. Give the reservoir blocks
-            // right next to the outflow the same level, so the outflow starts at the reservoir surface.
-            setReservoirMetaAround(world, x, y, z, meta);
+            // Vanilla water takes the height of neighbouring water from its metadata, and flowing water settles one
+            // step below its highest neighbour. Give the reservoir blocks right next to the outflow the level one
+            // step above the outflow, so the outflow starts at the reservoir surface and stays stable (no flicker).
+            setReservoirMetaAround(world, x, y, z, Math.max(0, meta - 1));
             spillwayPlaced = true;
             spillwayPlacedX = x;
             spillwayPlacedY = y;

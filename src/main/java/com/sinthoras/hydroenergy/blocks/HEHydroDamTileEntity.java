@@ -307,8 +307,9 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
 
         final Block block = world.getBlock(x, y, z);
         if (block == Blocks.water || block == Blocks.flowing_water || block.isAir(world, x, y, z)) {
-            if (block != Blocks.water || world.getBlockMetadata(x, y, z) != 0) {
-                world.setBlock(x, y, z, Blocks.water, 0, 3);
+            // Flowing water source: still water would not start to flow on its own
+            if (block != Blocks.flowing_water || world.getBlockMetadata(x, y, z) != 0) {
+                world.setBlock(x, y, z, Blocks.flowing_water, 0, 3);
             }
             spillwayPlaced = true;
             spillwayPlacedX = x;

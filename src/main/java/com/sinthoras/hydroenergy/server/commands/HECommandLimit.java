@@ -1,6 +1,5 @@
 package com.sinthoras.hydroenergy.server.commands;
 
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +18,7 @@ import com.sinthoras.hydroenergy.server.HEServer;
  * Sets the water spread limits of a dam from the position of the player. Usable in survival by the owner of the dam
  * and by operators.
  *
- * /helimit <ID> ecke1 | ecke2 | oben | unten | zeigen (English aliases: corner1, corner2, up, down, show)
+ * /helimit <ID> corner1 | corner2 | up | down | show
  */
 public class HECommandLimit extends CommandBase {
 
@@ -32,13 +31,8 @@ public class HECommandLimit extends CommandBase {
     }
 
     @Override
-    public List<String> getCommandAliases() {
-        return Arrays.asList("hegrenze");
-    }
-
-    @Override
     public String getCommandUsage(ICommandSender sender) {
-        return "/helimit <ID> <ecke1|ecke2|oben|unten|zeigen>";
+        return "/helimit <ID> <corner1|corner2|up|down|show>";
     }
 
     @Override
@@ -55,7 +49,7 @@ public class HECommandLimit extends CommandBase {
     @Override
     public List<String> addTabCompletionOptions(ICommandSender sender, String[] params) {
         if (params.length == 2) {
-            return getListOfStringsMatchingLastWord(params, "ecke1", "ecke2", "oben", "unten", "zeigen");
+            return getListOfStringsMatchingLastWord(params, "corner1", "corner2", "up", "down", "show");
         }
         return null;
     }
@@ -78,12 +72,12 @@ public class HECommandLimit extends CommandBase {
     @Override
     public void processCommand(ICommandSender sender, String[] params) {
         if (!(sender instanceof EntityPlayerMP)) {
-            say(sender, "Dieser Befehl geht nur als Spieler im Spiel.");
+            say(sender, "This command can only be used by a player.");
             return;
         }
         final EntityPlayerMP player = (EntityPlayerMP) sender;
         if (params.length != 2) {
-            say(sender, "Benutzung: " + getCommandUsage(sender));
+            say(sender, "Usage: " + getCommandUsage(sender));
             return;
         }
 
@@ -91,20 +85,20 @@ public class HECommandLimit extends CommandBase {
         try {
             waterId = Integer.parseInt(params[0]);
         } catch (NumberFormatException e) {
-            say(sender, "\"" + params[0] + "\" ist keine Damm-ID. Die IDs zeigt /helistcontrollers.");
+            say(sender, "\"" + params[0] + "\" is not a dam ID. Use /helistcontrollers to see all IDs.");
             return;
         }
         if (!HEServer.instance.isValidPlacedDam(waterId)) {
-            say(sender, "Es gibt keinen Damm mit ID " + waterId + ". Die IDs zeigt /helistcontrollers.");
+            say(sender, "There is no dam with ID " + waterId + ". Use /helistcontrollers to see all IDs.");
             return;
         }
         final String owner = HEServer.instance.getOwnerName(waterId);
         if (!player.getCommandSenderName().equalsIgnoreCase(owner) && !isOperator(player)) {
-            say(sender, "Nur der Besitzer des Damms (" + owner + ") oder ein Operator darf die Grenzen setzen.");
+            say(sender, "Only the owner of this dam (" + owner + ") or an operator may change its limits.");
             return;
         }
         if (player.dimension != HEServer.instance.getDimensionId(waterId)) {
-            say(sender, "Du bist nicht in der Dimension dieses Damms.");
+            say(sender, "You are not in the dimension of this dam.");
             return;
         }
 
@@ -122,23 +116,21 @@ public class HECommandLimit extends CommandBase {
         final String key = player.getCommandSenderName() + "#" + waterId;
         final String action = params[1].toLowerCase();
         switch (action) {
-            case "ecke1":
             case "corner1":
                 firstCorners.put(key, new int[] { x, z });
                 say(
                         sender,
-                        "Ecke 1 gesetzt bei X " + x
+                        "Corner 1 set at X " + x
                                 + " Z "
                                 + z
-                                + ". Jetzt zur gegenüberliegenden Ecke gehen und /helimit "
+                                + ". Now go to the opposite corner and use /helimit "
                                 + waterId
-                                + " ecke2 eingeben.");
+                                + " corner2");
                 return;
-            case "ecke2":
             case "corner2": {
                 final int[] first = firstCorners.remove(key);
                 if (first == null) {
-                    say(sender, "Erst Ecke 1 setzen: /helimit " + waterId + " ecke1");
+                    say(sender, "Set corner 1 first: /helimit " + waterId + " corner1");
                     return;
                 }
                 west = Math.min(first[0], x);
@@ -147,20 +139,17 @@ public class HECommandLimit extends CommandBase {
                 south = Math.max(first[1], z);
                 break;
             }
-            case "oben":
             case "up":
                 up = y;
                 break;
-            case "unten":
             case "down":
                 down = y;
                 break;
-            case "zeigen":
             case "show":
                 sayLimits(sender, waterId);
                 return;
             default:
-                say(sender, "Unbekannte Angabe \"" + params[1] + "\". " + getCommandUsage(sender));
+                say(sender, "Unknown option \"" + params[1] + "\". " + getCommandUsage(sender));
                 return;
         }
 
@@ -174,27 +163,27 @@ public class HECommandLimit extends CommandBase {
                 up,
                 south);
         HE.info(player.getCommandSenderName() + " changed the limits of dam " + waterId + " via /helimit " + action);
-        say(sender, "Grenzen von Damm " + waterId + " geändert.");
+        say(sender, "Limits of dam " + waterId + " changed.");
         sayLimits(sender, waterId);
     }
 
     private static void sayLimits(ICommandSender sender, int waterId) {
         say(
                 sender,
-                "Damm " + waterId
+                "Dam " + waterId
                         + ": X "
                         + HEServer.instance.getWaterLimitWest(waterId)
-                        + " bis "
+                        + " to "
                         + HEServer.instance.getWaterLimitEast(waterId)
                         + ", Z "
                         + HEServer.instance.getWaterLimitNorth(waterId)
-                        + " bis "
+                        + " to "
                         + HEServer.instance.getWaterLimitSouth(waterId)
                         + ", Y "
                         + HEServer.instance.getWaterLimitDown(waterId)
-                        + " bis "
+                        + " to "
                         + HEServer.instance.getWaterLimitUp(waterId)
-                        + " (Steuerung auf Y "
+                        + " (controller at Y "
                         + HEServer.instance.getControllerY(waterId)
                         + ")");
     }

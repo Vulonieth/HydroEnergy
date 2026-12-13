@@ -28,11 +28,24 @@ jobs:
       - name: Gradle einrichten
         uses: gradle/actions/setup-gradle@v5
 
-      - name: Arbeitsumgebung vorbereiten
-        run: chmod +x gradlew && ./gradlew --stacktrace setupCIWorkspace
+      - name: Arbeitsumgebung vorbereiten und Mod bauen
+        shell: bash
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ( ./gradlew --stacktrace setupCIWorkspace && ./gradlew --stacktrace assemble ) 2>&1 | tee build.log
 
-      - name: Mod bauen
-        run: ./gradlew --stacktrace assemble
+      - name: Fehler als Hinweis ausgeben
+        if: failure()
+        shell: bash
+        run: |
+          # Fehlerzeilen als Annotation ausgeben, damit sie ohne Anmeldung lesbar sind
+          grep -n -i -E "error|failed|could not|exception|what went wrong" build.log | head -60 > errs.txt || true
+          tail -40 build.log > tail.txt
+          for f in errs.txt tail.txt; do
+            body=$(sed -e 's/%/%25/g' "$f" | awk '{printf "%s%%0A", $0}' | cut -c1-60000)
+            echo "::error title=$f::$body"
+          done
 
       - name: Mod-Datei bereitstellen
         uses: actions/upload-artifact@v7

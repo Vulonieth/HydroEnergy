@@ -49,6 +49,7 @@ public class EarlyMixinLoader implements IFMLLoadingPlugin, IEarlyMixinLoader {
             mixins.add("ChunkClientMixin");
             mixins.add("ChunkProviderClientMixin");
             mixins.add("EntityRendererMixin");
+            mixins.add("RenderBlocksMixin");
             mixins.add("WorldRendererMixin");
             mixins.add("WorldMixinClient");
         }

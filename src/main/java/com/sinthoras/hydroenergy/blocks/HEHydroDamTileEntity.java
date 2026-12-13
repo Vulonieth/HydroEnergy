@@ -238,6 +238,9 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
             }
             overflowing = surplusWater || getBaseMetaTileEntity().getWorld().isRaining();
         }
+        if (getBaseMetaTileEntity().getTimer() % 200 == 0 && dam.scanForSpillway(getBaseMetaTileEntity().getWorld())) {
+            HEServer.instance.notifyOwner(waterId, "Dam " + waterId + ": " + HEServer.instance.getSpillwayDescription(waterId));
+        }
         if (getBaseMetaTileEntity().getTimer() % 20 == 0) {
             updateVisibleOverflow(dam, overflowing && HEConfig.visibleOverflow);
         }

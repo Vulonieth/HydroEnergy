@@ -2,8 +2,11 @@ package com.sinthoras.hydroenergy.server;
 
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.World;
+import net.minecraft.block.Block;
 
 import com.sinthoras.hydroenergy.HE;
+import com.sinthoras.hydroenergy.blocks.HEWater;
 import com.sinthoras.hydroenergy.HETags;
 import com.sinthoras.hydroenergy.HEUtil;
 import com.sinthoras.hydroenergy.config.HEConfig;
@@ -373,29 +376,73 @@ public class HEDam {
         return euCapacity;
     }
 
-    public void onLeakFound(int outsideX, int outsideY, int outsideZ) {
-        if (!hasSpillway || outsideY < spillwayY) {
-            hasSpillway = true;
-            spillwayX = outsideX;
-            spillwayY = outsideY;
-            spillwayZ = outsideZ;
-            HEServer.instance.markDirty();
+    /**
+     * Looks for the spillway: the lowest reservoir block on the boundary of the limits that has an open block right
+     * outside of the limits. Water above that height would flow out there. Returns true if the result changed.
+     */
+    public boolean scanForSpillway(World world) {
+        if (!isPlaced || !canSpread() || world == null) {
+            return false;
         }
+        final HEWater waterBlock = HE.waterBlocks[waterId];
+        int bestY = Integer.MAX_VALUE, bestX = 0, bestZ = 0;
+        // North and south edges
+        for (int x = limitWest; x <= limitEast; x++) {
+            final int[] found1 = scanColumn(world, waterBlock, x, limitNorth, x, limitNorth - 1, bestY);
+            if (found1 != null) { bestY = found1[1]; bestX = found1[0]; bestZ = found1[2]; }
+            final int[] found2 = scanColumn(world, waterBlock, x, limitSouth, x, limitSouth + 1, bestY);
+            if (found2 != null) { bestY = found2[1]; bestX = found2[0]; bestZ = found2[2]; }
+        }
+        // West and east edges
+        for (int z = limitNorth; z <= limitSouth; z++) {
+            final int[] found1 = scanColumn(world, waterBlock, limitWest, z, limitWest - 1, z, bestY);
+            if (found1 != null) { bestY = found1[1]; bestX = found1[0]; bestZ = found1[2]; }
+            final int[] found2 = scanColumn(world, waterBlock, limitEast, z, limitEast + 1, z, bestY);
+            if (found2 != null) { bestY = found2[1]; bestX = found2[0]; bestZ = found2[2]; }
+        }
+        final boolean found = bestY != Integer.MAX_VALUE;
+        if (found) {
+            if (!hasSpillway || spillwayX != bestX || spillwayY != bestY || spillwayZ != bestZ) {
+                hasSpillway = true;
+                spillwayX = bestX;
+                spillwayY = bestY;
+                spillwayZ = bestZ;
+                HEServer.instance.markDirty();
+                return true;
+            }
+        } else if (hasSpillway) {
+            hasSpillway = false;
+            HEServer.instance.markDirty();
+            return true;
+        }
+        return false;
     }
 
-    // The spillway was closed: forget it and look for the next one with a full flood fill pass
+    // Lowest Y below maxY where the reservoir block (x, z) touches an open block at (outsideX, outsideZ)
+    private int[] scanColumn(World world, HEWater waterBlock, int x, int z, int outsideX, int outsideZ, int maxY) {
+        final int top = Math.min(limitUp, maxY - 1);
+        for (int y = Math.max(limitDown, 0); y <= top; y++) {
+            if (!world.blockExists(x, y, z) || !world.blockExists(outsideX, y, outsideZ)) {
+                return null;
+            }
+            if (world.getBlock(x, y, z) != waterBlock) {
+                continue;
+            }
+            final Block outside = world.getBlock(outsideX, y, outsideZ);
+            if (outside instanceof HEWater) {
+                continue;
+            }
+            if (waterBlock.canFlowInto(world, outsideX, y, outsideZ)) {
+                return new int[] { outsideX, y, outsideZ };
+            }
+        }
+        return null;
+    }
+
     public void clearSpillway() {
         if (hasSpillway) {
             hasSpillway = false;
             HEServer.instance.markDirty();
-            if (canSpread()) {
-                HEBlockQueue.enqueueBlock(
-                        MinecraftServer.getServer().worldServerForDimension(dimensionId).provider.worldObj,
-                        waterBlockX,
-                        waterBlockY,
-                        waterBlockZ,
-                        waterId);
-            }
         }
     }
 

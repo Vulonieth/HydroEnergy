@@ -5,7 +5,9 @@ import java.util.List;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChatComponentText;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSavedData;
 import net.minecraftforge.common.DimensionManager;
@@ -299,8 +301,40 @@ public class HEServer extends WorldSavedData {
         return null;
     }
 
-    public void onLeakFound(int waterId, int outsideX, int outsideY, int outsideZ) {
-        dams[waterId].onLeakFound(outsideX, outsideY, outsideZ);
+    /** Sends a chat message to the owner of the dam, if online. */
+    public void notifyOwner(int waterId, String message) {
+        if (!isValidPlacedDam(waterId)) return;
+        final MinecraftServer server = MinecraftServer.getServer();
+        if (server == null) return;
+        final String owner = dams[waterId].getOwnerName();
+        for (Object object : server.getConfigurationManager().playerEntityList) {
+            final EntityPlayerMP player = (EntityPlayerMP) object;
+            if (player.getCommandSenderName().equalsIgnoreCase(owner)) {
+                player.addChatMessage(new ChatComponentText("[HydroEnergy] " + message));
+            }
+        }
+    }
+
+    public void onSpreadingFinished(int waterId) {
+        if (!isValidPlacedDam(waterId)) return;
+        final World world = DimensionManager.getWorld(getDimensionId(waterId));
+        dams[waterId].scanForSpillway(world);
+        notifyOwner(waterId, "Dam " + waterId + ": done. " + getSpillwayDescription(waterId));
+    }
+
+    public String getSpillwayDescription(int waterId) {
+        final HEDam dam = dams[waterId];
+        if (dam.hasSpillway()) {
+            return "Spillway (lowest opening) at X " + dam.getSpillwayX()
+                    + " Y "
+                    + dam.getSpillwayY()
+                    + " Z "
+                    + dam.getSpillwayZ()
+                    + ": the water level can rise up to Y "
+                    + dam.getSpillwayY()
+                    + ".";
+        }
+        return "No spillway found: the reservoir is closed up to its upper limit.";
     }
 
     public HEDam getDam(int waterId) {

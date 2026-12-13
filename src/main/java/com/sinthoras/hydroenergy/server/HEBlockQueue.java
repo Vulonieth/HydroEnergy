@@ -4,9 +4,11 @@ import java.util.ArrayDeque;
 import java.util.BitSet;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -30,7 +32,47 @@ public class HEBlockQueue {
     private static HashMap<Long, HEQueueChunk> chunks = new HashMap<Long, HEQueueChunk>();
     private static long timestampLastQueueTick = 0;
 
+    // Progress reporting to the owners of the dams whose water is being spread
+    private static final Set<Integer> activeWaterIds = new HashSet<Integer>();
+    private static boolean busy = false;
+    private static long timestampLastProgress = 0;
+    private static int lastReportedChunks = -1;
+    private static final long progressInterval = 10_000; // in milliseconds
+
+    static void markActive(int waterId) {
+        activeWaterIds.add(waterId);
+    }
+
+    private static void reportProgress(long currentTime) {
+        if (!chunks.isEmpty()) {
+            if (!busy) {
+                busy = true;
+                timestampLastProgress = currentTime;
+                lastReportedChunks = chunks.size();
+                for (int waterId : activeWaterIds) {
+                    HEServer.instance.notifyOwner(waterId, "Dam " + waterId + ": updating the reservoir water...");
+                }
+            } else if (currentTime - timestampLastProgress >= progressInterval && chunks.size() != lastReportedChunks) {
+                timestampLastProgress = currentTime;
+                lastReportedChunks = chunks.size();
+                for (int waterId : activeWaterIds) {
+                    HEServer.instance.notifyOwner(
+                            waterId,
+                            "Dam " + waterId + ": still working, " + chunks.size() + " chunk(s) left in the queue");
+                }
+            }
+        } else if (busy) {
+            busy = false;
+            lastReportedChunks = -1;
+            for (int waterId : activeWaterIds) {
+                HEServer.instance.onSpreadingFinished(waterId);
+            }
+            activeWaterIds.clear();
+        }
+    }
+
     public static void onTick() {
+        reportProgress(System.currentTimeMillis());
         final long currentTime = System.currentTimeMillis();
         if (currentTime - timestampLastQueueTick < HEConfig.delayBetweenSpreadingChunks) {
             return;
@@ -84,6 +126,7 @@ public class HEBlockQueue {
             chunks.put(key, queueChunk);
         }
         queueChunk.add(blockX, blockY, blockZ, HE.waterBlocks[waterId]);
+        markActive(waterId);
     }
 }
 
@@ -186,12 +229,6 @@ class HEQueueChunk {
                     add(entry.blockX, entry.blockY + 1, entry.blockZ, entry.waterBlock);
                     add(entry.blockX, entry.blockY, entry.blockZ + 1, entry.waterBlock);
                 }
-                if (chunk.getBlock(entry.blockX & 15, entry.blockY, entry.blockZ & 15) == entry.waterBlock) {
-                    checkForLeak(waterId, entry.blockX - 1, entry.blockY, entry.blockZ, entry.waterBlock);
-                    checkForLeak(waterId, entry.blockX + 1, entry.blockY, entry.blockZ, entry.waterBlock);
-                    checkForLeak(waterId, entry.blockX, entry.blockY, entry.blockZ - 1, entry.waterBlock);
-                    checkForLeak(waterId, entry.blockX, entry.blockY, entry.blockZ + 1, entry.waterBlock);
-                }
             }
         }
         boolean changedChunk = subChunksHaveChanges > 0;
@@ -210,24 +247,6 @@ class HEQueueChunk {
             }
         }
         return changedChunk;
-    }
-
-    // A reservoir block next to an open block outside of the limits: the water could flow out there (spillway)
-    private void checkForLeak(int waterId, int blockX, int blockY, int blockZ, HEWater waterBlock) {
-        if (!HEServer.instance.isBlockOutOfBounds(waterId, blockX, blockY, blockZ)) {
-            return;
-        }
-        final World world = chunk.worldObj;
-        if (!world.blockExists(blockX, blockY, blockZ)) {
-            return;
-        }
-        final Block outside = world.getBlock(blockX, blockY, blockZ);
-        if (outside instanceof HEWater) {
-            return;
-        }
-        if (waterBlock.canFlowInto(world, blockX, blockY, blockZ)) {
-            HEServer.instance.onLeakFound(waterId, blockX, blockY, blockZ);
-        }
     }
 
     public void add(int blockX, int blockY, int blockZ, HEWater waterBlock) {

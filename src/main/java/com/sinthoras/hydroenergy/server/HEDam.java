@@ -116,9 +116,14 @@ public class HEDam {
     }
 
     public boolean setWaterLevel(float waterLevel) {
+        return setWaterLevel(waterLevel, false);
+    }
+
+    // force: send the new level to the clients right away, even if the last update was only moments ago
+    public boolean setWaterLevel(float waterLevel, boolean force) {
         this.waterLevel = waterLevel;
         long timestamp = System.currentTimeMillis();
-        if (timestamp - timestampLastUpdate >= HEConfig.minimalWaterUpdateInterval) {
+        if (force || timestamp - timestampLastUpdate >= HEConfig.minimalWaterUpdateInterval) {
             timestampLastUpdate = timestamp;
             sendWaterUpdate();
             return true;
@@ -478,6 +483,10 @@ public class HEDam {
 
     // This method must be called after getEuCapacity (cause euCapacityUpToY[])
     public void setWaterLevel(long euStored) {
+        setWaterLevel(euStored, false);
+    }
+
+    public void setWaterLevel(long euStored, boolean force) {
         final int topY = getTopStorageY();
         for (int blockY = this.blockY; blockY <= topY; blockY++) {
             if (euStored < euCapacityUpToY[blockY]) {
@@ -485,14 +494,14 @@ public class HEDam {
                         * HEConfig.euPerMilliBucket
                         * (blockY - this.blockY + 1);
                 float decimals = 1.0f + ((float) euStored - (float) euCapacityUpToY[blockY]) / energyCapacityAtY;
-                setWaterLevel(blockY + decimals);
+                setWaterLevel(blockY + decimals, force);
                 return;
             }
         }
         // Full: the surface stands at the top of the highest layer that can hold water
         for (int blockY = topY; blockY >= this.blockY; blockY--) {
             if (blocksPerY[blockY] > 0) {
-                setWaterLevel(blockY + getLayerFill(blockY));
+                setWaterLevel(blockY + getLayerFill(blockY), force);
                 return;
             }
         }

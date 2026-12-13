@@ -359,6 +359,13 @@ public class HEServer extends WorldSavedData {
         dams[waterId].setWaterLevel(euStored);
     }
 
+    // Recalculates the level from the stored energy and sends it to the clients immediately
+    public void setWaterLevelNow(int waterId, long euStored) {
+        dams[waterId].getEuCapacity();
+        dams[waterId].setWaterLevel(euStored, true);
+        markDirty();
+    }
+
     public int getRainedOnBlocks(int waterId) {
         return dams[waterId].getRainedOnBlocks();
     }

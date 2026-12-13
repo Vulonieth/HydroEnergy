@@ -495,7 +495,7 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
         }
         euStored -= euPerBucket;
         euCapacity = HEServer.instance.getEuCapacity(waterId);
-        HEServer.instance.setWaterLevel(waterId, euStored);
+        HEServer.instance.setWaterLevelNow(waterId, euStored);
         getBaseMetaTileEntity().markDirty();
         return true;
     }
@@ -517,7 +517,7 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
             final float fraction = HEUtil.clamp(waterLevel - layerY, 0.0f, 1.0f);
             euStored = HEUtil.clamp(fullLayers + (long) (layerCapacity * fraction), 0, euCapacity);
         }
-        HEServer.instance.setWaterLevel(waterId, euStored);
+        HEServer.instance.setWaterLevelNow(waterId, euStored);
         getBaseMetaTileEntity().markDirty();
     }
 

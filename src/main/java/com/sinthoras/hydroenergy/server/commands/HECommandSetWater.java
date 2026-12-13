@@ -31,11 +31,14 @@ public class HECommandSetWater extends CommandBase {
                 float waterLevel = Float.parseFloat(params[1]);
                 int controllerId = Integer.parseInt(params[0]);
                 if (HEServer.instance.isValidPlacedDam(controllerId)) {
-                    HEServer.instance.setWaterLevel(controllerId, waterLevel);
-                    // Keep the stored energy consistent, so a running dam does not reset the level
+                    // Set via the stored energy, so the level respects capacity and spillway and a running dam
+                    // keeps it. Without a loaded controller, the level is set directly.
                     final HEHydroDamTileEntity controller = HEServer.instance.getLoadedController(controllerId);
                     if (controller != null) {
                         controller.setEuStoredForWaterLevel(waterLevel);
+                        waterLevel = HEServer.instance.getWaterLevel(controllerId);
+                    } else {
+                        HEServer.instance.setWaterLevel(controllerId, waterLevel);
                     }
                     sender.addChatMessage(
                             new ChatComponentText(

@@ -32,6 +32,7 @@ public class HEConfig {
         public static final float inflowEuPerMilliBucketPerBlockHead = 0.2f; // in EU/(mB*block)
         public static final int maxInflowMilliBucketPerTick = 8000; // in mB
         public static final int minWaterLimitY = 5; // in blocks
+        public static final boolean allowBucketFilling = true;
         public static final int blockIdOffset = 17000;
         public static final float efficiencyLossPerTier = 0.03f;
         public static final float pressureIncreasePerTier = 6.0f;
@@ -65,6 +66,7 @@ public class HEConfig {
     public static float inflowEuPerMilliBucketPerBlockHead = Defaults.inflowEuPerMilliBucketPerBlockHead;
     public static int maxInflowMilliBucketPerTick = Defaults.maxInflowMilliBucketPerTick;
     public static int minWaterLimitY = Defaults.minWaterLimitY;
+    public static boolean allowBucketFilling = Defaults.allowBucketFilling;
     public static int blockIdOffset = Defaults.blockIdOffset;
     public static float efficiencyLossPerTier = Defaults.efficiencyLossPerTier;
     public static float pressureIncreasePerTier = Defaults.pressureIncreasePerTier;
@@ -219,6 +221,13 @@ public class HEConfig {
                 "[SERVER] Lowest Y coordinate the lower water limit of a dam may be set to."
                         + " Keeps the water away from the bottom of the world, which is known to crash.");
         minWaterLimitY = HEUtil.clamp(minWaterLimitYProperty.getInt(), 1, 255);
+
+        Property allowBucketFillingProperty = configuration.get(
+                Categories.general,
+                "allowBucketFilling",
+                Defaults.allowBucketFilling,
+                "[SERVER + CLIENT] Allow players to fill buckets from the water of a dam.");
+        allowBucketFilling = allowBucketFillingProperty.getBoolean();
 
         Property blockIdOffsetProperty = configuration.get(
                 Categories.general,

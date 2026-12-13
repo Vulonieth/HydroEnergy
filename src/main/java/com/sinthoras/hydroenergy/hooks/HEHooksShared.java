@@ -20,6 +20,7 @@ import com.sinthoras.hydroenergy.network.packet.HEPacketSynchronize;
 import com.sinthoras.hydroenergy.network.packet.HEPacketWaterUpdate;
 import com.sinthoras.hydroenergy.server.HEServer;
 import com.sinthoras.hydroenergy.server.commands.HECommandDebug;
+import com.sinthoras.hydroenergy.server.commands.HECommandLimit;
 import com.sinthoras.hydroenergy.server.commands.HECommandListControllers;
 import com.sinthoras.hydroenergy.server.commands.HECommandSetWater;
 
@@ -151,6 +152,7 @@ public class HEHooksShared {
         event.registerServerCommand(new HECommandSetWater());
         event.registerServerCommand(new HECommandDebug());
         event.registerServerCommand(new HECommandListControllers());
+        event.registerServerCommand(new HECommandLimit());
         if (event.getSide() == Side.SERVER || event.getServer().isSinglePlayer()) {
             HEServer.instance = HEServer.load(event.getServer().worldServers[0]);
         }

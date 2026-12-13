@@ -249,6 +249,18 @@ public class HEServer extends WorldSavedData {
         return list;
     }
 
+    public HE.DamMode getMode(int waterId) {
+        return dams[waterId].getMode();
+    }
+
+    public int getDimensionId(int waterId) {
+        return dams[waterId].getDimensionId();
+    }
+
+    public int getControllerY(int waterId) {
+        return dams[waterId].getBlockY();
+    }
+
     public boolean isValidPlacedDam(int waterId) {
         return waterId >= 0 && waterId < HEConfig.maxDams && dams[waterId].isPlaced();
     }

@@ -104,6 +104,22 @@ public class HEDam {
 
     // Clamp change requests to config limits
     private void verifyChanges() {
+        // Swap limits that were entered the wrong way round
+        if (pendingLimitWest > pendingLimitEast) {
+            final int tmp = pendingLimitWest;
+            pendingLimitWest = pendingLimitEast;
+            pendingLimitEast = tmp;
+        }
+        if (pendingLimitNorth > pendingLimitSouth) {
+            final int tmp = pendingLimitNorth;
+            pendingLimitNorth = pendingLimitSouth;
+            pendingLimitSouth = tmp;
+        }
+        if (pendingLimitDown > pendingLimitUp) {
+            final int tmp = pendingLimitDown;
+            pendingLimitDown = pendingLimitUp;
+            pendingLimitUp = tmp;
+        }
         pendingLimitWest = blockX - HEUtil.clamp(blockX - pendingLimitWest, 0, HEConfig.maxWaterSpreadWest);
         pendingLimitDown = Math
                 .max(blockY - HEUtil.clamp(blockY - pendingLimitDown, 0, HEConfig.maxWaterSpreadDown), 0);

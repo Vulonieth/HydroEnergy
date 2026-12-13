@@ -276,6 +276,22 @@ public class HEDam {
 
     public boolean onConfigRequest(HE.DamMode mode, int limitWest, int limitDown, int limitNorth, int limitEast,
             int limitUp, int limitSouth) {
+        // Swap limits that were entered the wrong way round
+        if (limitWest > limitEast) {
+            final int tmp = limitWest;
+            limitWest = limitEast;
+            limitEast = tmp;
+        }
+        if (limitNorth > limitSouth) {
+            final int tmp = limitNorth;
+            limitNorth = limitSouth;
+            limitSouth = tmp;
+        }
+        if (limitDown > limitUp) {
+            final int tmp = limitDown;
+            limitDown = limitUp;
+            limitUp = tmp;
+        }
         // Clap change requests to server limits before processing
         limitWest = blockX - HEUtil.clamp(blockX - limitWest, 0, HEConfig.maxWaterSpreadWest);
         limitDown = blockY - HEUtil.clamp(blockY - limitDown, 0, HEConfig.maxWaterSpreadDown);
@@ -312,6 +328,10 @@ public class HEDam {
 
     public boolean canSpread() {
         return mode != HE.DamMode.DRAIN && isPlaced;
+    }
+
+    public int getDimensionId() {
+        return dimensionId;
     }
 
     public String getShortDescription() {

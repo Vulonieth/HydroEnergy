@@ -326,6 +326,7 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
                 if (placed == Blocks.water || placed == Blocks.flowing_water) {
                     world.setBlockToAir(spillwayPlacedX, spillwayPlacedY, spillwayPlacedZ);
                 }
+                setReservoirMetaAround(world, spillwayPlacedX, spillwayPlacedY, spillwayPlacedZ, 0);
             }
             spillwayPlaced = false;
         }
@@ -345,6 +346,9 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
             if (block != Blocks.flowing_water || world.getBlockMetadata(x, y, z) != meta) {
                 world.setBlock(x, y, z, Blocks.flowing_water, meta, 3);
             }
+            // Vanilla water takes the height of neighbouring water from its metadata. Give the reservoir blocks
+            // right next to the outflow the same level, so the outflow starts at the reservoir surface.
+            setReservoirMetaAround(world, x, y, z, meta);
             spillwayPlaced = true;
             spillwayPlacedX = x;
             spillwayPlacedY = y;
@@ -506,6 +510,22 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
         tt.addStructureInfo("No Maintenance Hatch required!");
         tt.toolTipFinisher();
         return tt;
+    }
+
+    // Sets the metadata (used by vanilla water rendering as fluid level) of this dam's reservoir blocks around a block
+    private void setReservoirMetaAround(World world, int x, int y, int z, int meta) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                final int nx = x + dx, nz = z + dz;
+                if (!world.blockExists(nx, y, nz)) continue;
+                final Block neighbor = world.getBlock(nx, y, nz);
+                if (neighbor instanceof HEWater && ((HEWater) neighbor).getWaterId() == waterId
+                        && world.getBlockMetadata(nx, y, nz) != meta) {
+                    world.setBlockMetadataWithNotify(nx, y, nz, meta, 2);
+                }
+            }
+        }
     }
 
     /**

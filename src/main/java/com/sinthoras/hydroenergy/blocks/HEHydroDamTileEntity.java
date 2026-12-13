@@ -14,6 +14,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
 import org.jetbrains.annotations.NotNull;
@@ -165,6 +166,28 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
                 euPerTickIn += storableEnergy;
             }
         });
+
+        // Natural inflow: plain Water flowing into the reservoir adds energy depending on the head
+        if (HEConfig.inflowEuPerMilliBucketPerBlockHead > 0.0f && HEConfig.maxInflowMilliBucketPerTick > 0) {
+            final int head = Math.max(1, waterLevelOverController);
+            final float euPerMilliBucket = HEConfig.inflowEuPerMilliBucketPerBlockHead * head;
+            int inflowBudget = HEConfig.maxInflowMilliBucketPerTick;
+            for (FluidStack fluidStack : getStoredFluids()) {
+                if (inflowBudget <= 0 || euStored >= euCapacity) break;
+                if (fluidStack == null || fluidStack.getFluid() != FluidRegistry.WATER || fluidStack.amount <= 0) {
+                    continue;
+                }
+                final long freeEu = euCapacity - euStored;
+                final int maxByCapacity = (int) Math.min(Integer.MAX_VALUE, (long) Math.ceil(freeEu / euPerMilliBucket));
+                final int taken = Math.min(fluidStack.amount, Math.min(inflowBudget, maxByCapacity));
+                if (taken <= 0) continue;
+                final long addedEu = Math.min(freeEu, (long) (taken * euPerMilliBucket));
+                fluidStack.amount -= taken;
+                inflowBudget -= taken;
+                euStored += addedEu;
+                euPerTickIn += addedEu;
+            }
+        }
 
         final int availableOutput = (int) Math.min(HEConfig.damDrainPerSecond, euStored);
         final int availableOutputAsWater = (int) (availableOutput * HEConfig.milliBucketPerEU);

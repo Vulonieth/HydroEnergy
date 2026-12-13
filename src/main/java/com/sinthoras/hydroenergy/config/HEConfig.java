@@ -29,6 +29,9 @@ public class HEConfig {
         public static final int overworldId = 0;
         public static final int damDrainPerSecond = 2048; // in EU
         public static final float waterBonusPerSurfaceBlockPerRainTick = 1.0f; // in EU/block
+        public static final float inflowEuPerMilliBucketPerBlockHead = 0.1f; // in EU/(mB*block)
+        public static final int maxInflowMilliBucketPerTick = 8000; // in mB
+        public static final int minWaterLimitY = 5; // in blocks
         public static final int blockIdOffset = 17000;
         public static final float efficiencyLossPerTier = 0.03f;
         public static final float pressureIncreasePerTier = 2.0f;
@@ -59,6 +62,9 @@ public class HEConfig {
     public static int maxWaterSpreadSouth = Defaults.maxWaterSpreadSouth;
     public static int damDrainPerSecond = Defaults.damDrainPerSecond;
     public static float waterBonusPerSurfaceBlockPerRainTick = Defaults.waterBonusPerSurfaceBlockPerRainTick;
+    public static float inflowEuPerMilliBucketPerBlockHead = Defaults.inflowEuPerMilliBucketPerBlockHead;
+    public static int maxInflowMilliBucketPerTick = Defaults.maxInflowMilliBucketPerTick;
+    public static int minWaterLimitY = Defaults.minWaterLimitY;
     public static int blockIdOffset = Defaults.blockIdOffset;
     public static float efficiencyLossPerTier = Defaults.efficiencyLossPerTier;
     public static float pressureIncreasePerTier = Defaults.pressureIncreasePerTier;
@@ -190,6 +196,29 @@ public class HEConfig {
                 "[SERVER] How many EU are added to a dam during rain for each water block on the"
                         + " highest Y coordinate aka water surface when full.");
         waterBonusPerSurfaceBlockPerRainTick = (float) waterBonusPerSurfaceBlockPerRainTickProperty.getDouble();
+
+        Property inflowEuPerMilliBucketPerBlockHeadProperty = configuration.get(
+                Categories.energyBalance,
+                "inflowEuPerMilliBucketPerBlockHead",
+                Defaults.inflowEuPerMilliBucketPerBlockHead,
+                "[SERVER] Natural inflow: How many EU a dam gains per mB of plain Water put into its input hatches,"
+                        + " multiplied by the water level above the controller (head). 0 disables the inflow.");
+        inflowEuPerMilliBucketPerBlockHead = (float) inflowEuPerMilliBucketPerBlockHeadProperty.getDouble();
+
+        Property maxInflowMilliBucketPerTickProperty = configuration.get(
+                Categories.energyBalance,
+                "maxInflowMilliBucketPerTick",
+                Defaults.maxInflowMilliBucketPerTick,
+                "[SERVER] Natural inflow: Maximum amount of plain Water in mB a dam takes in per tick.");
+        maxInflowMilliBucketPerTick = Math.max(0, maxInflowMilliBucketPerTickProperty.getInt());
+
+        Property minWaterLimitYProperty = configuration.get(
+                Categories.spreading,
+                "minWaterLimitY",
+                Defaults.minWaterLimitY,
+                "[SERVER] Lowest Y coordinate the lower water limit of a dam may be set to."
+                        + " Keeps the water away from the bottom of the world, which is known to crash.");
+        minWaterLimitY = HEUtil.clamp(minWaterLimitYProperty.getInt(), 1, 255);
 
         Property blockIdOffsetProperty = configuration.get(
                 Categories.general,

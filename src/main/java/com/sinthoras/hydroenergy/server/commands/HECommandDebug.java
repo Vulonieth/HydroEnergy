@@ -35,6 +35,12 @@ public class HECommandDebug extends CommandBase {
                 } else {
                     flag = false;
                 }
+                if (flag && !HEServer.instance.isValidPlacedDam(controllerId)) {
+                    sender.addChatMessage(
+                            new ChatComponentText(
+                                    "There is no dam with ID " + controllerId + ". Use /helistcontrollers to see all IDs."));
+                    return;
+                }
                 if (flag) {
                     HEServer.instance.setMode(controllerId, debugState ? HE.DamMode.DEBUG : HE.DamMode.SPREAD);
                     sender.addChatMessage(

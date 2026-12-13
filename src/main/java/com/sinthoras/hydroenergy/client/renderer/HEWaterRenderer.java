@@ -89,7 +89,16 @@ public class HEWaterRenderer extends RenderBlockFluid {
             int densityDir = -1;
             int bMeta = world.getBlockMetadata(blockX, blockY, blockZ);
 
-            boolean renderTop = renderedWaterLevel > blockY && renderedWaterLevel <= blockY + 1;
+            // In debug mode the whole reservoir is shown (tinted), so the surface is the top of each water column
+            final boolean debug = HEClient.getDam(water.getWaterId()).renderAsDebug();
+            if (debug) {
+                red = Math.min(1.0f, red * 0.5f + 0.5f);
+                green *= 0.6f;
+                blue = Math.min(1.0f, blue * 0.6f + 0.3f);
+            }
+
+            boolean renderTop = debug ? world.getBlock(blockX, blockY + 1, blockZ) != block
+                    : renderedWaterLevel > blockY && renderedWaterLevel <= blockY + 1;
 
             boolean renderBottom = block.shouldSideBeRendered(world, blockX, blockY + densityDir, blockZ, 0)
                     && world.getBlock(blockX, blockY + densityDir, blockZ) != theFluid;
@@ -108,7 +117,7 @@ public class HEWaterRenderer extends RenderBlockFluid {
             } else {
                 boolean rendered = false;
                 double heightNW, heightSW, heightSE, heightNE;
-                float flow = getFluidHeightForRender(world, blockX, blockY, blockZ, theFluid);
+                float flow = debug ? 1.0f : getFluidHeightForRender(world, blockX, blockY, blockZ, theFluid);
 
                 if (flow > 0) {
                     heightNW = flow;

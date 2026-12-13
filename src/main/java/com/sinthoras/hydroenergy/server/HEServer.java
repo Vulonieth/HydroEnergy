@@ -241,12 +241,16 @@ public class HEServer extends WorldSavedData {
 
     public List<String> getControllerCoordinates() {
         List<String> list = new ArrayList<String>();
-        for (HEDam dam : dams) {
-            if (dam.isPlaced()) {
-                list.add(dam.getShortDescription());
+        for (int waterId = 0; waterId < HEConfig.maxDams; waterId++) {
+            if (dams[waterId].isPlaced()) {
+                list.add("ID " + waterId + ": " + dams[waterId].getShortDescription());
             }
         }
         return list;
+    }
+
+    public boolean isValidPlacedDam(int waterId) {
+        return waterId >= 0 && waterId < HEConfig.maxDams && dams[waterId].isPlaced();
     }
 
     public long getEuCapacity(int waterId) {

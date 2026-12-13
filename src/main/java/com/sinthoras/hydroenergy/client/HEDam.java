@@ -1,5 +1,7 @@
 package com.sinthoras.hydroenergy.client;
 
+import net.minecraft.client.Minecraft;
+
 import com.sinthoras.hydroenergy.HE;
 import com.sinthoras.hydroenergy.HEUtil;
 import com.sinthoras.hydroenergy.config.HEConfig;
@@ -13,6 +15,7 @@ public class HEDam {
 
     private int waterId;
     private float waterLevel;
+    private float lastRerenderedWaterLevel;
     private HE.DamMode mode;
     public int limitUp;
     public int limitDown;
@@ -38,6 +41,14 @@ public class HEDam {
 
     public void onConfigUpdate(int blockX, int blockY, int blockZ, HE.DamMode mode, int limitWest, int limitDown,
             int limitNorth, int limitEast, int limitUp, int limitSouth) {
+        final boolean changed = this.mode != mode || this.limitWest != limitWest
+                || this.limitDown != limitDown
+                || this.limitNorth != limitNorth
+                || this.limitEast != limitEast
+                || this.limitUp != limitUp
+                || this.limitSouth != limitSouth;
+        final int oldWest = this.limitWest, oldDown = this.limitDown, oldNorth = this.limitNorth;
+        final int oldEast = this.limitEast, oldUp = this.limitUp, oldSouth = this.limitSouth;
         this.blockX = blockX;
         this.blockY = blockY;
         this.blockZ = blockZ;
@@ -61,6 +72,34 @@ public class HEDam {
         pendingLimitSouth = limitSouth;
 
         verifyChanges();
+
+        if (changed && this.mode != null) {
+            // Old and new area, so removed and added water both get redrawn
+            markForRerender(
+                    Math.min(oldWest, limitWest),
+                    Math.min(oldDown, limitDown),
+                    Math.min(oldNorth, limitNorth),
+                    Math.max(oldEast, limitEast),
+                    Math.max(oldUp, limitUp),
+                    Math.max(oldSouth, limitSouth));
+        }
+    }
+
+    private void markForRerender(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        // Only the limited renderer (forced with Angelica) needs vanilla chunk rebuilds
+        if (!HEConfig.useLimitedRendering) {
+            return;
+        }
+        final Minecraft minecraft = Minecraft.getMinecraft();
+        if (minecraft == null || minecraft.theWorld == null || minecraft.renderGlobal == null) {
+            return;
+        }
+        if (minX > maxX || minY > maxY || minZ > maxZ) {
+            return;
+        }
+        minY = HEUtil.clamp(minY, 0, 255);
+        maxY = HEUtil.clamp(maxY, 0, 255);
+        minecraft.renderGlobal.markBlockRangeForRenderUpdate(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
     // Clamp change requests to config limits
@@ -76,6 +115,19 @@ public class HEDam {
 
     public void onWaterUpdate(float waterLevel) {
         this.waterLevel = waterLevel;
+        final float oldWaterLevel = lastRerenderedWaterLevel;
+        // Throttled: only redraw when the surface moved visibly (1/8 block) to avoid constant chunk rebuilds
+        if (mode == HE.DamMode.SPREAD && Math.abs(oldWaterLevel - waterLevel) >= 0.125f) {
+            lastRerenderedWaterLevel = waterLevel;
+            // Redraw the layers between the old and the new water surface
+            markForRerender(
+                    limitWest,
+                    (int) Math.floor(Math.min(oldWaterLevel, waterLevel)) - 1,
+                    limitNorth,
+                    limitEast,
+                    (int) Math.ceil(Math.max(oldWaterLevel, waterLevel)) + 1,
+                    limitSouth);
+        }
     }
 
     public boolean renderAsDebug() {

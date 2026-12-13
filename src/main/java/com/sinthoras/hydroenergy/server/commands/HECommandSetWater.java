@@ -29,7 +29,7 @@ public class HECommandSetWater extends CommandBase {
             try {
                 float waterLevel = Float.parseFloat(params[1]);
                 int controllerId = Integer.parseInt(params[0]);
-                if (controllerId >= 0 || controllerId < HEConfig.maxDams) {
+                if (HEServer.instance.isValidPlacedDam(controllerId)) {
                     HEServer.instance.setWaterLevel(controllerId, waterLevel);
                     sender.addChatMessage(
                             new ChatComponentText(
@@ -40,7 +40,10 @@ public class HECommandSetWater extends CommandBase {
                                     + " to "
                                     + waterLevel);
                 } else {
-                    flag = false;
+                    sender.addChatMessage(
+                            new ChatComponentText(
+                                    "There is no dam with ID " + controllerId + ". Use /helistcontrollers to see all IDs."));
+                    return;
                 }
             } catch (Exception ex) {
                 flag = false;

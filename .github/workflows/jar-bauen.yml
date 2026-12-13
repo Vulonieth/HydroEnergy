@@ -33,7 +33,9 @@ jobs:
         run: |
           chmod +x gradlew
           set -o pipefail
-          ( ./gradlew --stacktrace setupCIWorkspace && ./gradlew --stacktrace assemble ) 2>&1 | tee build.log
+          bauen() { ( ./gradlew --stacktrace setupCIWorkspace && ./gradlew --stacktrace assemble ) 2>&1 | tee build.log; }
+          # Manche Paket-Server sind gelegentlich kurz weg: bis zu dreimal versuchen
+          bauen || { sleep 60; bauen; } || { sleep 120; bauen; }
 
       - name: Fehler als Hinweis ausgeben
         if: failure()

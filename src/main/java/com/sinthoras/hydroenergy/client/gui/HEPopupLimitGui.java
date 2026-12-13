@@ -7,6 +7,8 @@ import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.util.ResourceLocation;
 
+import org.lwjgl.input.Keyboard;
+
 import com.sinthoras.hydroenergy.HE;
 import com.sinthoras.hydroenergy.HETags;
 import com.sinthoras.hydroenergy.client.gui.widgets.HENumberInput;
@@ -190,6 +192,9 @@ public class HEPopupLimitGui extends Gui {
         if (visible) {
             if (keyCode == 1 || keyCode == Minecraft.getMinecraft().gameSettings.keyBindInventory.getKeyCode()) {
                 cancel();
+            } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
+                currentValue = textField.getValue();
+                confirm();
             } else {
                 textField.textboxKeyTyped(c, keyCode);
                 currentValue = textField.getValue();

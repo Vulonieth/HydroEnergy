@@ -332,7 +332,7 @@ public class HEServer extends WorldSavedData {
                     + dam.getSpillwayZ()
                     + ": the water level can rise up to Y "
                     + dam.getSpillwayY()
-                    + ".";
+                    + ".875.";
         }
         return "No spillway found: the reservoir is closed up to its upper limit.";
     }

@@ -333,6 +333,7 @@ public class HEDam {
             this.limitSouth = limitSouth;
             hasSpillway = false;
             sendConfigUpdate();
+            HEBlockQueue.markActive(waterId);
             HEBlockQueue.enqueueBlock(
                     MinecraftServer.getServer().worldServerForDimension(dimensionId).provider.worldObj,
                     waterBlockX,
@@ -356,10 +357,17 @@ public class HEDam {
         return "HEController @(" + blockX + ", " + blockY + ", " + blockZ + ")";
     }
 
-    // Highest layer that can hold water: below the spillway if there is one
+    // Like a vanilla water source, the surface stands 7/8 of a block above the spillway floor when full
+    private static final float spillwayLayerFill = 0.875f;
+
+    // Highest layer that can hold water: the spillway layer (partly) if there is one
     private int getTopStorageY() {
         final int top = HE.numChunksY * HE.chunkHeight - 1;
-        return hasSpillway ? Math.min(spillwayY - 1, top) : top;
+        return hasSpillway ? Math.min(spillwayY, top) : top;
+    }
+
+    private float getLayerFill(int blockY) {
+        return hasSpillway && blockY == spillwayY ? spillwayLayerFill : 1.0f;
     }
 
     public long getEuCapacity() {
@@ -367,9 +375,10 @@ public class HEDam {
         final int topY = getTopStorageY();
         for (int blockY = this.blockY; blockY < HE.numChunksY * HE.chunkHeight; blockY++) {
             if (blockY <= topY) {
-                euCapacity += blocksPerY[blockY] * HE.bucketToMilliBucket
+                euCapacity += (long) (blocksPerY[blockY] * HE.bucketToMilliBucket
                         * HEConfig.euPerMilliBucket
-                        * (blockY - this.blockY + 1);
+                        * (blockY - this.blockY + 1)
+                        * getLayerFill(blockY));
             }
             euCapacityUpToY[blockY] = euCapacity;
         }
@@ -483,7 +492,7 @@ public class HEDam {
         // Full: the surface stands at the top of the highest layer that can hold water
         for (int blockY = topY; blockY >= this.blockY; blockY--) {
             if (blocksPerY[blockY] > 0) {
-                setWaterLevel(blockY + 1.0f);
+                setWaterLevel(blockY + getLayerFill(blockY));
                 return;
             }
         }

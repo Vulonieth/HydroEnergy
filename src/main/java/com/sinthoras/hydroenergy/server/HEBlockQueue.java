@@ -39,6 +39,7 @@ public class HEBlockQueue {
     private static int lastReportedChunks = -1;
     private static final long progressInterval = 10_000; // in milliseconds
 
+    // Only spreading passes started by a change of the dam (mode or limits) are reported, not small block updates
     static void markActive(int waterId) {
         activeWaterIds.add(waterId);
     }
@@ -126,7 +127,6 @@ public class HEBlockQueue {
             chunks.put(key, queueChunk);
         }
         queueChunk.add(blockX, blockY, blockZ, HE.waterBlocks[waterId]);
-        markActive(waterId);
     }
 }
 

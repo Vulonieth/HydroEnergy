@@ -1,23 +1,2 @@
 repositories {
-    // Scala-Bibliotheken von stabilen Servern holen statt vom gelegentlich nicht erreichbaren gregtech.overminddl1.com
-    exclusiveContent {
-        forRepositories(
-                maven {
-                    name = "Minecraft Libraries"
-                    url = "https://libraries.minecraft.net/"
-                },
-                maven {
-                    name = "GTNH Public"
-                    url = "https://nexus.gtnewhorizons.com/repository/public/"
-                },
-                maven {
-                    name = "Forge"
-                    url = "https://maven.minecraftforge.net/"
-                },
-                mavenCentral())
-        filter {
-            includeGroup("org.scala-lang")
-            includeGroup("org.scala-lang.plugins")
-        }
-    }
 }

@@ -1,0 +1,45 @@
+name: Mod-Datei bauen
+
+# Baut die Mod-Datei (.jar) und stellt sie unter "Artifacts" zum Herunterladen bereit.
+# Laeuft bei jedem Push und kann im Reiter "Actions" auch von Hand gestartet werden.
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Code holen
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Java einrichten
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: |
+            8
+            17
+            21
+
+      - name: Gradle einrichten
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Arbeitsumgebung vorbereiten
+        run: chmod +x gradlew && ./gradlew --stacktrace setupCIWorkspace
+
+      - name: Mod bauen
+        run: ./gradlew --stacktrace assemble
+
+      - name: Mod-Datei bereitstellen
+        uses: actions/upload-artifact@v7
+        with:
+          name: HydroEnergy-${{ github.ref_name }}-${{ github.run_number }}
+          path: |
+            build/libs/*.jar
+            !build/libs/*-dev.jar
+            !build/libs/*-sources.jar
+          retention-days: 30

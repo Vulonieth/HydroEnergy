@@ -92,9 +92,15 @@ public class HEWaterRenderer extends RenderBlockFluid {
             // In debug mode the whole reservoir is shown (tinted), so the surface is the top of each water column
             final boolean debug = HEClient.getDam(water.getWaterId()).renderAsDebug();
             if (debug) {
-                red = Math.min(1.0f, red * 0.5f + 0.5f);
-                green *= 0.6f;
-                blue = Math.min(1.0f, blue * 0.6f + 0.3f);
+                // Pink stained glass texture, so the preview is clearly not real water
+                final Block glass = Block.getBlockFromName("stained_glass");
+                if (glass != null) {
+                    waterBlock = glass;
+                    bMeta = 6;
+                    red = 1.0f;
+                    green = 1.0f;
+                    blue = 1.0f;
+                }
             }
 
             boolean renderTop = debug ? world.getBlock(blockX, blockY + 1, blockZ) != block

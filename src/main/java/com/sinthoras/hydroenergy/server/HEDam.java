@@ -493,7 +493,9 @@ public class HEDam {
                 float energyCapacityAtY = blocksPerY[blockY] * HE.bucketToMilliBucket
                         * HEConfig.euPerMilliBucket
                         * (blockY - this.blockY + 1);
-                float decimals = 1.0f + ((float) euStored - (float) euCapacityUpToY[blockY]) / energyCapacityAtY;
+                // energyCapacityAtY is the capacity of a full layer; the spillway layer only holds a part of it
+                float decimals = getLayerFill(blockY)
+                        + ((float) euStored - (float) euCapacityUpToY[blockY]) / energyCapacityAtY;
                 setWaterLevel(blockY + decimals, force);
                 return;
             }

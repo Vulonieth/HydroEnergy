@@ -238,11 +238,37 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
             }
             overflowing = surplusWater || getBaseMetaTileEntity().getWorld().isRaining();
         }
+
+        // Spillway outflow: water standing above the spillway floor runs off, the more the higher it stands.
+        // Without further inflow the level sinks back to the spillway floor; a steady inflow settles at a level
+        // above it that matches its strength, like a river flowing through the lake.
+        float spillwayDepth = 0.0f;
+        if (dam.hasSpillway()) {
+            final int controllerY = getBaseMetaTileEntity().getYCoord();
+            final int spillwayY = dam.getSpillwayY();
+            if (spillwayY >= controllerY) {
+                final long floorEu = spillwayY - 1 >= controllerY ? HEServer.instance.getEuCapacityAt(waterId, spillwayY - 1)
+                        : 0;
+                final long layerEu = HEServer.instance.getEuCapacityAt(waterId, spillwayY) - floorEu;
+                final long aboveFloorEu = euStored - floorEu;
+                if (layerEu > 0 && aboveFloorEu > 0) {
+                    final float fraction = HEUtil.clamp((float) aboveFloorEu / layerEu, 0.0f, 1.0f);
+                    spillwayDepth = fraction * 0.875f;
+                    final int head = Math.max(1, spillwayY - controllerY + 1);
+                    final float maxOutflowEu = HEConfig.maxInflowMilliBucketPerTick
+                            * HEConfig.inflowEuPerMilliBucketPerBlockHead
+                            * head;
+                    final long outflowEu = Math.min(aboveFloorEu, Math.max(1L, (long) (fraction * maxOutflowEu)));
+                    euStored -= outflowEu;
+                    overflowing = true;
+                }
+            }
+        }
         if (getBaseMetaTileEntity().getTimer() % 200 == 0 && dam.scanForSpillway(getBaseMetaTileEntity().getWorld())) {
             HEServer.instance.notifyOwner(waterId, "Dam " + waterId + ": " + HEServer.instance.getSpillwayDescription(waterId));
         }
-        if (getBaseMetaTileEntity().getTimer() % 20 == 0) {
-            updateVisibleOverflow(dam, overflowing && HEConfig.visibleOverflow);
+        if (getBaseMetaTileEntity().getTimer() % 10 == 0) {
+            updateVisibleOverflow(dam, overflowing && HEConfig.visibleOverflow, spillwayDepth);
         }
 
         euPerTickInAverage.addValue(euPerTickIn);
@@ -276,7 +302,7 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
 
     // Visible overflow: a water source at the spillway (or, without one, in front of the top edge of the dam front)
     // while the reservoir overflows. It is removed again when the overflow stops.
-    private void updateVisibleOverflow(HEDam dam, boolean active) {
+    private void updateVisibleOverflow(HEDam dam, boolean active, float spillwayDepth) {
         final IGregTechTileEntity base = getBaseMetaTileEntity();
         final World world = base.getWorld();
         if (world == null || world.isRemote) return;
@@ -305,11 +331,19 @@ public class HEHydroDamTileEntity extends TTMultiblockBase implements IConstruct
         }
         if (!active || !world.blockExists(x, y, z)) return;
 
+        // Height of the outflowing water follows the water depth over the spillway floor (vanilla water heights:
+        // a source is 8/9 high, flowing water with meta m is (8 - m) / 9 high). Without a spillway: a source.
+        final int meta;
+        if (!dam.hasSpillway() || spillwayDepth >= 0.8f) {
+            meta = 0;
+        } else {
+            meta = HEUtil.clamp(Math.round(8.0f - 9.0f * spillwayDepth), 1, 7);
+        }
         final Block block = world.getBlock(x, y, z);
         if (block == Blocks.water || block == Blocks.flowing_water || block.isAir(world, x, y, z)) {
-            // Flowing water source: still water would not start to flow on its own
-            if (block != Blocks.flowing_water || world.getBlockMetadata(x, y, z) != 0) {
-                world.setBlock(x, y, z, Blocks.flowing_water, 0, 3);
+            // Flowing water: still water would not start to flow on its own
+            if (block != Blocks.flowing_water || world.getBlockMetadata(x, y, z) != meta) {
+                world.setBlock(x, y, z, Blocks.flowing_water, meta, 3);
             }
             spillwayPlaced = true;
             spillwayPlacedX = x;
